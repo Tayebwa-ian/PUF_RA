@@ -102,9 +102,12 @@ def _coerce_int(value: Any) -> Optional[int]:
     """Coerce a record token value to ``int``, or ``None`` when it is not an integer.
 
     Accepts ``int`` and non-empty strings that parse as an integer (e.g.
-    ``"123"``); everything else (``None``, empty string, float, non-numeric
-    string) maps to ``None``.
+    ``"123"``); everything else (``None``, bool, empty string, float,
+    non-numeric string) maps to ``None``. ``bool`` is rejected explicitly
+    because it subclasses ``int`` (``True``/``False`` are not token counts).
     """
+    if isinstance(value, bool):
+        return None
     if isinstance(value, int):
         return value
     if isinstance(value, str) and value.strip():

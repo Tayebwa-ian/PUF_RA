@@ -63,18 +63,47 @@ subtle (P3), and the critical "ML/modeling is OUT OF SCOPE" rule repeated at the
 
 ```bash
 puf eval screen \
-  --prompt-id P2 \
   --model "$MODEL" \
-  --api-key "$API_KEY" \
-  --base-url "$BASE_URL" \
-  --query-ids 3 4 \n  --out data/evals/llm_p2_${MODEL}.jsonl \
-  --prompt-id P2
+  --prompt-id P2 \
+  --out data/evals/llm_p2_${MODEL}.jsonl
 ```
 
 This writes one JSONL line per paper. Ingest it into the database with:
 
 ```bash
 puf eval ingest data/evals/*.jsonl
+```
+
+### Model, endpoint, and secrets
+
+`--model` must be one of the model ids registered in
+`config/eval_models.json` (an unknown id is rejected, listing the configured
+ids). The endpoint comes from `--base-url` / `--api-key` when given; otherwise
+the CLI falls back to the environment variables named in that config file for
+the chosen model — currently `LLM_BASE_URL` and `LLM_API_KEY` (Uni Passau
+FAITH endpoint). Explicit flags always win over the environment. Secrets are
+carried by those environment variables and are never stored in
+`config/eval_models.json`.
+
+### Paper selection
+
+`--query-ids` is optional. Omit it (or pass no ids) to screen the **full
+corpus**; pass one or more ids to screen only the papers attached to those
+queries via the `paper_queries` junction table.
+
+Other flags keep their defaults: `--prompt-id` (default `P1`),
+`--model-version` (default empty), `--temperature` (default `0.0`), `--run`
+(default `1`), `--db` (default `results.db`), and `--dry-run`.
+
+```bash
+# Screen a subset of papers against a specific query, full flags explicit:
+puf eval screen \
+  --model "$MODEL" \
+  --api-key "$API_KEY" \
+  --base-url "$BASE_URL" \
+  --query-ids 3 4 \
+  --prompt-id P2 \
+  --out data/evals/llm_p2_${MODEL}.jsonl
 ```
 
 ## Verification

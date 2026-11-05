@@ -392,3 +392,17 @@ def test_list_runs_returns_base_url(tmp_path):
         assert by_method["llm"]["base_url"] == "https://api.example/v1"
         assert by_method["baseline_keyword"]["base_url"] is None
 
+
+
+# ---------------------------------------------------------------------------
+# _coerce_int (stage-3 review carry-over)
+# ---------------------------------------------------------------------------
+
+def test_coerce_int_rejects_bool():
+    """bool subclasses int; True/False are not token counts -> None."""
+    assert eval_store._coerce_int(True) is None
+    assert eval_store._coerce_int(False) is None
+
+
+def test_coerce_int_strips_whitespace_string():
+    assert eval_store._coerce_int(" 123 ") == 123

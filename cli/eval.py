@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -22,6 +23,51 @@ from src.db import get_connection
 from src import eval_store
 from src import baselines
 from src import llm_judge
+
+#: config/eval_models.json — the single source of truth for the evaluation
+#: grid models and the env vars carrying their endpoint (base URL, API key).
+_EVAL_MODELS_CONFIG = Path(__file__).resolve().parent.parent / "config" / "eval_models.json"
+
+
+def list_configured_models(config_path: Path = _EVAL_MODELS_CONFIG) -> list[str]:
+    """Return the model ids registered in config/eval_models.json."""
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    return [str(model["id"]) for model in config["models"]]
+
+
+def resolve_model_endpoint(
+    model: str,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    config_path: Path = _EVAL_MODELS_CONFIG,
+) -> tuple[str, str]:
+    """Resolve (base_url, api_key) for a configured model id.
+
+    Explicit ``base_url``/``api_key`` values win; anything else is read from
+    the environment variables named in the model entry of
+    config/eval_models.json. Only env var *names* are ever mentioned in
+    errors — never their values.
+    """
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    entry = next((m for m in config["models"] if m["id"] == model), None)
+    if entry is None:
+        configured = ", ".join(str(m["id"]) for m in config["models"])
+        raise ValueError(f"Unknown model id: {model!r}. Configured: {configured}")
+    if base_url is None:
+        base_url = os.environ.get(str(entry["base_url_env"]))
+        if not base_url:
+            raise ValueError(
+                f"Environment variable {entry['base_url_env']!r} is not set; "
+                f"required for model {model!r}. Pass --base-url explicitly or set the variable."
+            )
+    if api_key is None:
+        api_key = os.environ.get(str(entry["api_key_env"]))
+        if not api_key:
+            raise ValueError(
+                f"Environment variable {entry['api_key_env']!r} is not set; "
+                f"required for model {model!r}. Pass --api-key explicitly or set the variable."
+            )
+    return base_url, api_key
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -58,15 +104,20 @@ def main(argv: list[str] | None = None) -> int:
     base_p.add_argument("--db", default="results.db", help="SQLite database path")
 
     screen_p = sub.add_parser("screen", help="Run LLM screening -> eval JSONL")
-    screen_p.add_argument("--model", required=True, help="Model id")
-    screen_p.add_argument("--api-key", required=True, help="API key")
-    screen_p.add_argument("--base-url", required=True, help="OpenAI-compatible base URL")
-    screen_p.add_argument("--query-ids", type=int, nargs="+", required=True)
+    screen_p.add_argument("--model", required=True,
+                          help="Model id as registered in config/eval_models.json")
+    screen_p.add_argument("--api-key",
+                          help="API key (defaults to the env var named in config/eval_models.json)")
+    screen_p.add_argument("--base-url",
+                          help="OpenAI-compatible base URL (defaults to the env var named in config/eval_models.json)")
+    screen_p.add_argument("--query-ids", type=int, nargs="*", default=None,
+                          help="Paper ids to screen (default: full corpus)")
     screen_p.add_argument("--out", type=Path, required=True, help="Output JSONL path")
     screen_p.add_argument("--prompt-id", default="P1")
     screen_p.add_argument("--model-version", default="")
     screen_p.add_argument("--temperature", type=float, default=0.0)
     screen_p.add_argument("--run", type=int, default=1)
+    screen_p.add_argument("--db", default="results.db", help="SQLite database path")
     screen_p.add_argument("--dry-run", action="store_true")
 
     judge_p = sub.add_parser("judge", help="Run LLM-as-judge evaluation on an eval run")
@@ -122,7 +173,18 @@ def main(argv: list[str] | None = None) -> int:
         import openai
         from src import screening
 
-        client = openai.OpenAI(api_key=args.api_key, base_url=args.base_url)
+        try:
+            base_url, api_key = resolve_model_endpoint(
+                args.model, base_url=args.base_url, api_key=args.api_key
+            )
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"error: could not read model config (config/eval_models.json): {exc}",
+                  file=sys.stderr)
+            return 2
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        client = openai.OpenAI(api_key=api_key, base_url=base_url)
         from config.prompts import get_prompt
         system_prompt = get_prompt(args.prompt_id)
         with get_connection(args.db) as conn:

@@ -1,0 +1,241 @@
+"""Tests for TASK-016 stage 4: config-driven model resolution and the
+`puf eval screen` CLI (env fallbacks, optional --query-ids, model validation).
+
+No network: the OpenAI client is replaced with a capturing stub and screening
+runs in --dry-run mode, which never touches the API.
+"""
+
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+
+from cli.eval import list_configured_models, resolve_model_endpoint
+from cli.eval import main as eval_main
+from src.db import get_connection
+from src.db_schema import create_schema
+
+# Read from the real config file so no model id is ever hard-coded in tests.
+CONFIGURED_MODELS = list_configured_models()
+DUMMY_BASE_URL = "http://localhost:9/v1"
+DUMMY_API_KEY = "dummy-key"
+
+
+# ---------------------------------------------------------------------------
+# Config helper
+# ---------------------------------------------------------------------------
+
+def test_list_configured_models_reads_real_config_file():
+    """The real config file registers exactly the 3 models of the 3x3 grid."""
+    models = list_configured_models()
+    assert len(models) == 3
+    assert all(isinstance(m, str) and m for m in models)
+    assert len(set(models)) == 3
+
+
+def test_resolve_model_endpoint_from_env(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", DUMMY_BASE_URL)
+    monkeypatch.setenv("LLM_API_KEY", DUMMY_API_KEY)
+    assert resolve_model_endpoint(CONFIGURED_MODELS[0]) == (DUMMY_BASE_URL, DUMMY_API_KEY)
+
+
+def test_resolve_model_endpoint_explicit_flags_win_over_env(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", DUMMY_BASE_URL)
+    monkeypatch.setenv("LLM_API_KEY", DUMMY_API_KEY)
+    assert resolve_model_endpoint(
+        CONFIGURED_MODELS[0], base_url="http://explicit/v1", api_key="explicit-key"
+    ) == ("http://explicit/v1", "explicit-key")
+
+
+def test_resolve_model_endpoint_missing_env_var_names_the_var(monkeypatch):
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    try:
+        resolve_model_endpoint(CONFIGURED_MODELS[0])
+    except ValueError as exc:
+        message = str(exc)
+        assert "LLM_BASE_URL" in message
+        assert DUMMY_BASE_URL not in message
+        assert DUMMY_API_KEY not in message
+    else:
+        raise AssertionError("expected ValueError for missing LLM_BASE_URL")
+
+
+def test_resolve_model_endpoint_missing_api_key_names_the_var(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", DUMMY_BASE_URL)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    try:
+        resolve_model_endpoint(CONFIGURED_MODELS[0])
+    except ValueError as exc:
+        assert "LLM_API_KEY" in str(exc)
+    else:
+        raise AssertionError("expected ValueError for missing LLM_API_KEY")
+
+
+def test_resolve_model_endpoint_unknown_id_lists_configured_ids():
+    try:
+        resolve_model_endpoint("no-such-model")
+    except ValueError as exc:
+        message = str(exc)
+        assert "no-such-model" in message
+        for model_id in CONFIGURED_MODELS:
+            assert model_id in message
+    else:
+        raise AssertionError("expected ValueError for unknown model id")
+
+
+# ---------------------------------------------------------------------------
+# `puf eval screen` CLI
+# ---------------------------------------------------------------------------
+
+def _seed_db(db_path, n_papers: int, query_ids: tuple[int, ...] = ()) -> None:
+    """Seed the v2 junction schema (queries, papers, paper_queries).
+
+    ``query_ids`` lists which query ids each paper is linked to; paper i is
+    linked to query 1 and to every id in ``query_ids``.
+    """
+    with get_connection(db_path) as conn:
+        create_schema(conn)
+        for q in (1, *query_ids):
+            conn.execute(
+                "INSERT INTO queries (id, platform, query_text) VALUES (?, ?, ?)",
+                (q, "acm", f"query {q}"),
+            )
+        for i in range(1, n_papers + 1):
+            conn.execute(
+                """INSERT INTO papers
+                   (id, title, authors, year, abstract, publication_title, doi)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (i, f"Paper {i}", "A", 2020, f"abstract {i}", "Venue", f"10.0/{i}"),
+            )
+            conn.execute(
+                "INSERT INTO paper_queries (paper_id, query_id) VALUES (?, 1)", (i,)
+            )
+        if query_ids:
+            for q in query_ids:
+                conn.execute(
+                    "INSERT INTO paper_queries (paper_id, query_id) VALUES (3, ?)", (q,)
+                )
+        conn.commit()
+
+
+def _read_jsonl(path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def _install_capturing_openai(monkeypatch) -> dict:
+    """Replace openai.OpenAI with a stub; returns a dict filled with the
+    client-kwargs captured on first construction (no network)."""
+    captured: dict = {}
+
+    import openai
+
+    def fake_openai(**kwargs):
+        captured.setdefault("kwargs", dict(kwargs))
+        return SimpleNamespace(base_url=kwargs["base_url"])
+
+    monkeypatch.setattr(openai, "OpenAI", fake_openai)
+    return captured
+
+
+def test_screen_dry_run_explicit_flags_full_corpus(tmp_path, monkeypatch):
+    """Explicit --api-key/--base-url still work; omitted --query-ids = full corpus."""
+    db = tmp_path / "t.db"
+    _seed_db(db, 3)
+    out = tmp_path / "screen.jsonl"
+    captured = _install_capturing_openai(monkeypatch)
+
+    rc = eval_main([
+        "screen", "--model", CONFIGURED_MODELS[0],
+        "--api-key", "explicit-key", "--base-url", "http://explicit/v1",
+        "--out", str(out), "--db", str(db), "--dry-run",
+    ])
+
+    assert rc == 0
+    assert captured["kwargs"] == {"api_key": "explicit-key", "base_url": "http://explicit/v1"}
+    records = _read_jsonl(out)
+    assert [r["paper_id"] for r in records] == [1, 2, 3]
+    assert all(r["base_url"] == "http://explicit/v1" for r in records)
+    assert all(r["model"] == CONFIGURED_MODELS[0] for r in records)
+
+
+def test_screen_dry_run_env_fallback_and_query_ids_filter(tmp_path, monkeypatch):
+    """Without --api-key/--base-url the client is built from the env vars named
+    in config/eval_models.json; --query-ids filters the corpus."""
+    db = tmp_path / "t.db"
+    _seed_db(db, 3, query_ids=(2,))  # paper 3 belongs to queries 1 and 2
+    out = tmp_path / "screen.jsonl"
+    monkeypatch.setenv("LLM_BASE_URL", DUMMY_BASE_URL)
+    monkeypatch.setenv("LLM_API_KEY", DUMMY_API_KEY)
+    captured = _install_capturing_openai(monkeypatch)
+
+    rc = eval_main([
+        "screen", "--model", CONFIGURED_MODELS[1],
+        "--out", str(out), "--db", str(db),
+        "--query-ids", "2", "--dry-run",
+    ])
+
+    assert rc == 0
+    assert captured["kwargs"] == {"api_key": DUMMY_API_KEY, "base_url": DUMMY_BASE_URL}
+    records = _read_jsonl(out)
+    assert [r["paper_id"] for r in records] == [3]
+    assert all(r["base_url"] == DUMMY_BASE_URL for r in records)
+
+
+def test_screen_unknown_model_lists_configured_ids(tmp_path, capsys, monkeypatch):
+    db = tmp_path / "t.db"
+    _seed_db(db, 1)
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+
+    rc = eval_main([
+        "screen", "--model", "no-such-model",
+        "--out", str(tmp_path / "screen.jsonl"), "--db", str(db), "--dry-run",
+    ])
+
+    assert rc != 0
+    stderr = capsys.readouterr().err
+    assert "no-such-model" in stderr
+    for model_id in CONFIGURED_MODELS:
+        assert model_id in stderr
+
+
+
+def test_screen_dry_run_explicitly_empty_query_ids_is_full_corpus(tmp_path, monkeypatch):
+    """`--query-ids` with no ids (argparse yields []) must mean full corpus,
+    same as omitting the flag."""
+    db = tmp_path / "t.db"
+    _seed_db(db, 3)
+    out = tmp_path / "screen.jsonl"
+    monkeypatch.setenv("LLM_BASE_URL", DUMMY_BASE_URL)
+    monkeypatch.setenv("LLM_API_KEY", DUMMY_API_KEY)
+
+    rc = eval_main([
+        "screen", "--model", CONFIGURED_MODELS[0],
+        "--out", str(out), "--db", str(db),
+        "--query-ids", "--dry-run",
+    ])
+
+    assert rc == 0
+    records = _read_jsonl(out)
+    assert [r["paper_id"] for r in records] == [1, 2, 3]
+
+
+def test_screen_missing_env_vars_names_var_and_exits_2(tmp_path, capsys, monkeypatch):
+    """Without flags or env vars, `screen` exits 2 and stderr names the env var
+    LLM_BASE_URL — never a dummy/placeholder value."""
+    db = tmp_path / "t.db"
+    _seed_db(db, 1)
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+
+    rc = eval_main([
+        "screen", "--model", CONFIGURED_MODELS[0],
+        "--out", str(tmp_path / "screen.jsonl"), "--db", str(db), "--dry-run",
+    ])
+
+    assert rc == 2
+    stderr = capsys.readouterr().err
+    assert "LLM_BASE_URL" in stderr
+    assert DUMMY_BASE_URL not in stderr
+    assert DUMMY_API_KEY not in stderr

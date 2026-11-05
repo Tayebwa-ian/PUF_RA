@@ -1,25 +1,22 @@
 {
   "models": [
     {
-      "id": "open-source-llm-1",
-      "base_url_env": "SCREENING_API_BASE",
-      "api_key_env": "SCREENING_API_KEY",
-      "note": "Placeholder for the first open-source model. Replace 'id' with the real model name when available."
+      "id": "qwen38-27b",
+      "base_url_env": "LLM_BASE_URL",
+      "api_key_env": "LLM_API_KEY"
     },
     {
-      "id": "open-source-llm-2",
-      "base_url_env": "SCREENING_API_BASE",
-      "api_key_env": "SCREENING_API_KEY",
-      "note": "Placeholder for a second model (e.g. a different open-source family)."
+      "id": "gemma4-31b-it",
+      "base_url_env": "LLM_BASE_URL",
+      "api_key_env": "LLM_API_KEY"
     },
     {
-      "id": "frontier-llm-3",
-      "base_url_env": "SCREENING_API_BASE",
-      "api_key_env": "SCREENING_API_KEY",
-      "note": "Placeholder for a third model if a non-open-source option is evaluated."
+      "id": "qwen-agentworld-35b-a3b",
+      "base_url_env": "LLM_BASE_URL",
+      "api_key_env": "LLM_API_KEY"
     }
   ],
   "prompts": ["P1", "P2", "P3"],
   "prompts_dir": "config/prompts",
-  "note": "LLMs are intentionally configurable and MUST NOT be hard-coded in source. Edit this file to register the 3 models used for the 3x3 = 9 evaluation grid. Secrets come from environment variables, never from this file."
+  "note": "The 3 models of the 3x3 evaluation grid (Uni Passau FAITH endpoint). Env vars carry the secrets (base URL and API key); they are never stored in this file."
 }
