@@ -75,11 +75,26 @@ consumed by `src/eval_store.ingest_eval_file`:
 {"eval_id":"eval-1-42","paper_id":42,"title":"...","method":"llm","model":"gpt-4o",
  "model_version":"2024-08","prompt_id":"P2","decision":"in-scope","score":0.9,
  "confidence":0.9,"matched_keywords":["power analysis"],"rationale":"...",
- "temperature":0.0,"run":1,"timestamp":"ISO8601"}
+ "temperature":0.0,"run":1,"timestamp":"ISO8601",
+ "base_url":"https://llms.innkube.fim.uni-passau.de/v1",
+ "models_snapshot":"[<raw /v1/models payload>]",
+ "prompt_tokens":1234,
+ "completion_tokens":56,
+ "total_tokens":1290,
+ "reasoning_tokens":12,
+ "cached_prompt_tokens":1024,
+ "system_fingerprint":"vllm-0.29.0-tp2-374bd135",
+ "latency_ms":842}
 ```
 
 `decision` is always one of the three labels (matching ground truth), so metrics
-align directly.
+align directly. LLM records additionally carry per-call provenance:
+`base_url` (the API endpoint called) and `models_snapshot` (the raw `/v1/models`
+payload captured once at run start — the API exposes no model version field),
+plus token usage (`prompt_tokens`, `completion_tokens`, `total_tokens`,
+`reasoning_tokens`, `cached_prompt_tokens` — the last two `null` when the API
+does not report them), `system_fingerprint`, and `latency_ms`, which is
+measured client-side (the API reports no server-side latency).
 
 ## 5. Database & the single source of truth for `eval_run_id`
 

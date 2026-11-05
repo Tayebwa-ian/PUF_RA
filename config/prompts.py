@@ -192,3 +192,17 @@ def get_prompt(prompt_id: str) -> str:
     if prompt_id_lower not in PROMPT_MAP:
         raise ValueError(f"Unknown prompt ID: {prompt_id}. Available: {list(PROMPT_MAP.keys())}")
     return PROMPT_MAP[prompt_id_lower]
+
+PROMPT_RESPONSE_FORMATS: dict[str, str | None] = {
+    "p1": "json_object",
+    "p2": "json_object",
+    "p3": None,
+}
+
+
+def get_response_format(prompt_id: str) -> str | None:
+    """Response format for a prompt ID. None means unconstrained output."""
+    prompt_id_lower = prompt_id.lower()
+    if prompt_id_lower not in PROMPT_MAP:
+        return None
+    return PROMPT_RESPONSE_FORMATS.get(prompt_id_lower)

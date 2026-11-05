@@ -10,9 +10,9 @@ Usage:
     with get_connection("puf.db") as conn:
         run_screening(
             conn,
+            client=client,
             model="qwen3-next-80b-a3b-instruct",
-            api_key="...",
-            base_url="https://...",
+            system_prompt=SYSTEM_PROMPT,
             query_ids=[3, 4],
             max_retries=3,
         )
@@ -22,18 +22,23 @@ from __future__ import annotations
 
 import html
 import json
+import logging
+import os
 import re
 import sqlite3
-
 import textwrap
+import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 import openai
-from src.db import get_connection
-from config.prompts import get_prompt
+
+from config.prompts import get_response_format
 from src.eval_store import LABELS
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # HTML / quote normalisation (moved from original run_llm_screening.py)
@@ -88,14 +93,88 @@ def verify_excerpt(excerpt: str, abstract: str) -> bool:
 # LLM interaction
 # ---------------------------------------------------------------------------
 
+@dataclass
+class LLMCallResult:
+    """One LLM screening call: parsed model output plus per-call provenance."""
+
+    result: dict[str, Any]
+    model: str
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    reasoning_tokens: Optional[int]
+    cached_prompt_tokens: Optional[int]
+    system_fingerprint: Optional[str]
+    latency_ms: int
+
+
+THINKING_BLOCK = re.compile(r"\s*<thinking>.*?</thinking>", re.DOTALL)
+CODE_FENCE = re.compile(r"```(?:json|javascript)?\s*(.*?)```", re.DOTALL)
+
+
+def _extract_json(text: str) -> dict[str, Any]:
+    """Extract the first balanced JSON object from a model response.
+
+    Handles plain JSON, markdown-fenced JSON, and responses that prefix the
+    JSON with a <thinking>...</thinking> block (P3 / reasoning models). When a
+    thinking block is present, the stripped text is searched before the raw
+    text so a balanced JSON draft inside the block cannot shadow the final
+    answer.
+
+    Raises:
+        RuntimeError: If no valid JSON object is found.
+    """
+    stripped = THINKING_BLOCK.sub("", text)
+    if stripped != text:
+        candidates = [stripped, text]
+        candidates.extend(CODE_FENCE.findall(stripped))
+        candidates.extend(CODE_FENCE.findall(text))
+    else:
+        candidates = [text]
+        candidates.extend(CODE_FENCE.findall(text))
+
+    for candidate in candidates:
+        start = candidate.find("{")
+        while start != -1:
+            depth = 0
+            in_string = False
+            escaped = False
+            for i in range(start, len(candidate)):
+                ch = candidate[i]
+                if in_string:
+                    if escaped:
+                        escaped = False
+                    elif ch == "\\":
+                        escaped = True
+                    elif ch == '"':
+                        in_string = False
+                    continue
+                if ch == '"':
+                    in_string = True
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        try:
+                            return json.loads(candidate[start : i + 1])
+                        except json.JSONDecodeError:
+                            break
+            start = candidate.find("{", start + 1)
+    raise RuntimeError("Model response contains no valid JSON object")
+
+
 def query_llm(
     client: openai.OpenAI,
     model_name: str,
     system_prompt: str,
     title: str,
     abstract: str,
-    timeout: float = 30.0,
-) -> tuple[dict[str, Any], int]:
+    *,
+    temperature: float = 0.0,
+    response_format: str | None = "json_object",
+    timeout: float = 60.0,
+) -> LLMCallResult:
     """Query the LLM for a screening decision on a paper.
 
     Args:
@@ -104,27 +183,106 @@ def query_llm(
         system_prompt: System prompt for the screening task.
         title: Paper title.
         abstract: Paper abstract.
+        temperature: Sampling temperature, passed through to the API.
+        response_format: "json_object" for constrained JSON output, or None to
+            omit the constraint (P3, whose <thinking> output conflicts with
+            JSON-only mode).
         timeout: Request timeout in seconds.
 
     Returns:
-        Tuple of (result_dict, tokens_used).
-        result_dict must contain 'decision', 'criterion', 'justification', 'excerpt'.
+        LLMCallResult with the parsed result dict plus per-call provenance:
+        token usage breakdown (prompt/completion/total), reasoning and cached
+        prompt tokens, the echoed model id, the system fingerprint, and the
+        client-measured latency_ms around the API call.
 
     Raises:
-        RuntimeError: If the response cannot be parsed.
+        RuntimeError: If the response cannot be parsed as a JSON object.
     """
-    response = client.chat.completions.create(
-        model=model_name,
-        messages=[
+    kwargs: dict[str, Any] = {
+        "model": model_name,
+        "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": f"<paper>\n<title>{title}</title>\n<abstract>{abstract}</abstract>\n</paper>"},
         ],
-        response_format={"type": "json_object"},
-        timeout=timeout,
+        "temperature": temperature,
+        "timeout": timeout,
+    }
+    if response_format is not None:
+        kwargs["response_format"] = {"type": response_format}
+
+    started = time.perf_counter()
+    response = client.chat.completions.create(**kwargs)
+    latency_ms = int((time.perf_counter() - started) * 1000)
+
+    result = _extract_json(response.choices[0].message.content or "")
+
+    usage = getattr(response, "usage", None)
+    prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+    completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+    total_tokens = int(getattr(usage, "total_tokens", 0) or 0)
+    completion_details = getattr(usage, "completion_tokens_details", None)
+    prompt_details = getattr(usage, "prompt_tokens_details", None)
+    reasoning_raw = getattr(completion_details, "reasoning_tokens", None)
+    cached_raw = getattr(prompt_details, "cached_tokens", None)
+    reasoning_tokens = int(reasoning_raw) if reasoning_raw is not None else None
+    cached_prompt_tokens = int(cached_raw) if cached_raw is not None else None
+
+    system_fingerprint = getattr(response, "system_fingerprint", None)
+    if not isinstance(system_fingerprint, str):
+        system_fingerprint = None
+
+    echoed_model = getattr(response, "model", None)
+    if not isinstance(echoed_model, str) or not echoed_model:
+        echoed_model = model_name
+
+    return LLMCallResult(
+        result=result,
+        model=echoed_model,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        total_tokens=total_tokens,
+        reasoning_tokens=reasoning_tokens,
+        cached_prompt_tokens=cached_prompt_tokens,
+        system_fingerprint=system_fingerprint,
+        latency_ms=latency_ms,
     )
-    result = json.loads(response.choices[0].message.content)
-    token_usage = response.usage.total_tokens
-    return result, token_usage
+
+
+# ---------------------------------------------------------------------------
+# Models endpoint snapshot (run provenance)
+# ---------------------------------------------------------------------------
+
+def _model_payload(model: Any) -> dict[str, Any]:
+    """Serialize one /v1/models entry, preserving non-standard fields."""
+    payload: dict[str, Any]
+    try:
+        payload = dict(model.model_dump())
+    except Exception:
+        try:
+            payload = dict(model)
+        except Exception:
+            payload = {}
+    for field in ("id", "object", "created", "owned_by", "mode",
+                  "max_input_tokens", "max_output_tokens"):
+        if field not in payload and getattr(model, field, None) is not None:
+            payload[field] = getattr(model, field, None)
+    payload.pop("model_extra", None)
+    return payload
+
+
+def fetch_models_snapshot(client: "openai.OpenAI") -> str:
+    """Snapshot the raw /v1/models payload as a JSON string for run provenance.
+
+    Best-effort: any failure logs a warning and returns "[]" so the screening
+    run is never blocked by the models endpoint.
+    """
+    try:
+        page = client.models.list()
+        snapshot = [_model_payload(item) for item in (getattr(page, "data", None) or [])]
+        return json.dumps(snapshot, ensure_ascii=False, default=str)
+    except Exception as exc:
+        logger.warning("models snapshot unavailable (%s); using []", exc)
+        return "[]"
 
 
 # ---------------------------------------------------------------------------
@@ -133,23 +291,31 @@ def query_llm(
 
 def get_papers(
     conn: sqlite3.Connection,
-    query_ids: list[int],
+    query_ids: Optional[list[int]] = None,
 ) -> list[tuple[int, str, str]]:
-    """Yield (paper_id, title, abstract) for papers matching query IDs.
+    """Return (paper_id, title, abstract) rows for the selected papers.
 
-    Unescapes HTML entities in title and abstract.
+    ``query_ids`` of None (or an empty list) selects the full corpus;
+    otherwise papers are selected via the v2 ``paper_queries`` junction table.
+    HTML entities in title and abstract are unescaped.
     """
-    placeholders = ",".join("?" for _ in query_ids)
-    query = textwrap.dedent(f"""
-        SELECT id, title, abstract
-        FROM papers
-        WHERE query_id IN ({placeholders})
-        ORDER BY id
-    """)
-    papers = []
-    for paper_id, title, abstract in conn.execute(query, query_ids):
-        papers.append((paper_id, html.unescape(title), html.unescape(abstract)))
-    return papers
+    if not query_ids:
+        query = "SELECT id, title, abstract FROM papers ORDER BY id"
+        params: tuple = ()
+    else:
+        placeholders = ",".join("?" for _ in query_ids)
+        query = textwrap.dedent(f"""
+            SELECT DISTINCT p.id, p.title, p.abstract
+            FROM papers AS p
+            JOIN paper_queries AS pq ON pq.paper_id = p.id
+            WHERE pq.query_id IN ({placeholders})
+            ORDER BY p.id
+        """)
+        params = tuple(query_ids)
+    return [
+        (paper_id, html.unescape(title), html.unescape(abstract))
+        for paper_id, title, abstract in conn.execute(query, params)
+    ]
 
 
 def insert_run(
@@ -233,9 +399,8 @@ def run_screening(
 
         for attempt in range(max_retries):
             try:
-                res, tokens_used = query_llm(
-                    client, model, system_prompt, title, abstract
-                )
+                call = query_llm(client, model, system_prompt, title, abstract)
+                res = call.result
                 excerpt = res.get("excerpt", "")
                 excerpt_verified = verify_excerpt(excerpt, abstract)
                 decision = res.get("decision", "EXCLUDE")
@@ -245,11 +410,11 @@ def run_screening(
                 insert_decision(
                     conn, run_id, paper_id,
                     decision, criterion, justification,
-                    excerpt, excerpt_verified, tokens_used,
+                    excerpt, excerpt_verified, call.total_tokens,
                 )
                 print(
                     f"  Paper {paper_id}: {decision} "
-                    f"(verified={excerpt_verified}, tokens={tokens_used})"
+                    f"(verified={excerpt_verified}, tokens={call.total_tokens})"
                 )
                 break
             except Exception as exc:
@@ -300,67 +465,111 @@ def screen_to_jsonl(
     model: str,
     system_prompt: str,
     out_path: str | Path,
-    query_ids: list[int],
+    query_ids: Optional[list[int]] = None,
     prompt_id: str = "P1",
     model_version: str = "",
     temperature: float = 0.0,
     max_retries: int = 3,
     run: int = 1,
     dry_run: bool = False,
+    base_url: Optional[str] = None,
 ) -> int:
     """Screen papers and write eval JSONL (one line per paper).
 
     The JSONL matches the schema consumed by
     ``src.eval_store.ingest_eval_file``. The LLM classifies each paper into the
-    locked three-class scheme (in-scope / out-of-scope / hybrid).
+    locked three-class scheme (in-scope / out-of-scope / hybrid). Each record
+    carries per-call provenance (token usage breakdown, client-side latency_ms,
+    system_fingerprint) plus the run-level ``base_url`` and the raw
+    ``models_snapshot`` captured once at run start. ``query_ids=None`` (or an
+    empty list) screens the full corpus.
+
+    Atomicity: records are written to a temporary file in the same directory
+    as ``out_path`` and moved into place via ``os.replace`` only after the
+    whole run succeeds. If the run fails mid-way (e.g. a paper exhausts its
+    retries), ``out_path`` is left exactly as it was before the run (prior
+    content retained if it existed, absent if it did not); the temporary file
+    is removed best-effort.
     """
     out_path = Path(out_path)
+    if base_url is None:
+        base_url = str(client.base_url)
+    response_format = get_response_format(prompt_id)
+    models_snapshot = (
+        fetch_models_snapshot(client) if client is not None and not dry_run else "[]"
+    )
     papers = get_papers(conn, query_ids)
     lines_written = 0
-    with out_path.open("w", encoding="utf-8") as fh:
-        for paper_id, title, abstract in papers:
-            if dry_run:
-                record = {
-                    "eval_id": f"eval-{run}-{paper_id}", "paper_id": paper_id,
-                    "title": title, "method": "llm", "model": model,
-                    "model_version": model_version, "prompt_id": prompt_id,
-                    "decision": "out-of-scope", "score": None, "confidence": None,
-                    "matched_keywords": [], "rationale": "[DRY RUN]",
-                    "temperature": temperature, "run": run, "timestamp": "",
-                }
-                fh.write(json.dumps(record, ensure_ascii=False) + "\n")
-                lines_written += 1
-                continue
-            for attempt in range(max_retries):
-                try:
-                    res, _tokens = query_llm(
-                        client, model, system_prompt, title, abstract, timeout=60.0
-                    )
-                    ev = _normalize_eval_result(res)
+    tmp_path_ = out_path.with_name(f"{out_path.name}.tmp.{os.getpid()}.{time.time_ns()}")
+    try:
+        with tmp_path_.open("w", encoding="utf-8") as fh:
+            for paper_id, title, abstract in papers:
+                if dry_run:
                     record = {
-                        "eval_id": f"eval-{run}-{paper_id}",
-                        "paper_id": paper_id,
-                        "title": title,
-                        "method": "llm",
-                        "model": model,
-                        "model_version": model_version,
-                        "prompt_id": prompt_id,
-                        "decision": ev["decision"],
-                        "score": ev["score"],
-                        "confidence": ev["confidence"],
-                        "matched_keywords": ev["matched_keywords"],
-                        "rationale": ev["rationale"],
-                        "temperature": temperature,
-                        "run": run,
-                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "eval_id": f"eval-{run}-{paper_id}", "paper_id": paper_id,
+                        "title": title, "method": "llm", "model": model,
+                        "model_version": model_version, "prompt_id": prompt_id,
+                        "decision": "out-of-scope", "score": None, "confidence": None,
+                        "matched_keywords": [], "rationale": "[DRY RUN]",
+                        "temperature": temperature, "run": run, "timestamp": "",
+                        "base_url": base_url, "models_snapshot": models_snapshot,
+                        "prompt_tokens": None, "completion_tokens": None,
+                        "total_tokens": None, "reasoning_tokens": None,
+                        "cached_prompt_tokens": None, "system_fingerprint": None,
+                        "latency_ms": None,
                     }
                     fh.write(json.dumps(record, ensure_ascii=False) + "\n")
                     lines_written += 1
-                    print(f"  Paper {paper_id}: {ev['decision']} (conf={ev['confidence']})")
-                    break
-                except Exception as exc:
-                    print(f"  attempt {attempt + 1}/{max_retries} failed for paper {paper_id}: {exc}")
-            else:
-                raise RuntimeError(f"Paper {paper_id} failed after {max_retries} attempts")
+                    continue
+                for attempt in range(max_retries):
+                    try:
+                        call = query_llm(
+                            client, model, system_prompt, title, abstract,
+                            temperature=temperature,
+                            response_format=response_format,
+                            timeout=60.0,
+                        )
+                        ev = _normalize_eval_result(call.result)
+                        record = {
+                            "eval_id": f"eval-{run}-{paper_id}",
+                            "paper_id": paper_id,
+                            "title": title,
+                            "method": "llm",
+                            "model": model,
+                            "model_version": model_version,
+                            "prompt_id": prompt_id,
+                            "decision": ev["decision"],
+                            "score": ev["score"],
+                            "confidence": ev["confidence"],
+                            "matched_keywords": ev["matched_keywords"],
+                            "rationale": ev["rationale"],
+                            "temperature": temperature,
+                            "run": run,
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                            "base_url": base_url,
+                            "models_snapshot": models_snapshot,
+                            "prompt_tokens": call.prompt_tokens,
+                            "completion_tokens": call.completion_tokens,
+                            "total_tokens": call.total_tokens,
+                            "reasoning_tokens": call.reasoning_tokens,
+                            "cached_prompt_tokens": call.cached_prompt_tokens,
+                            "system_fingerprint": call.system_fingerprint,
+                            "latency_ms": call.latency_ms,
+                        }
+                        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+                        lines_written += 1
+                        print(f"  Paper {paper_id}: {ev['decision']} (conf={ev['confidence']})")
+                        break
+                    except Exception as exc:
+                        print(f"  attempt {attempt + 1}/{max_retries} failed for paper {paper_id}: {exc}")
+                else:
+                    raise RuntimeError(f"Paper {paper_id} failed after {max_retries} attempts")
+        os.replace(tmp_path_, out_path)
+    except BaseException:
+        try:
+            tmp_path_.unlink()
+        except OSError:
+            pass
+        raise
     print(f"Wrote {lines_written} eval records to {out_path}")
     return lines_written

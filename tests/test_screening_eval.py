@@ -1,50 +1,557 @@
-"""Round-trip test: LLM screening -> eval JSONL -> DB ingest.
+"""Stage-2 tests for the screening core rework (BUG-016b).
 
-Skipped automatically when `openai` (and thus `src.screening`) is unavailable.
+Covers: query_llm (LLMCallResult mapping, temperature/response_format
+passthrough, <thinking> parsing, defensive usage parsing), _extract_json
+(including thinking-block drafts that must not shadow the final answer),
+get_papers (v2 junction schema, None/empty full corpus), screen_to_jsonl
+(provenance fields, models snapshot, P3 unconstrained output, retry
+exhaustion, dry-run records, atomic-write failure semantics), and the
+end-to-end screen -> JSONL -> ingest round-trip on the v2 schema.
+
+All LLM calls use a mocked client — no network.
 """
 
-from pathlib import Path
-
 import json
+import sqlite3
+from types import SimpleNamespace
+
 import pytest
 
 screening = pytest.importorskip("src.screening")
+from config.prompts import PROMPT_RESPONSE_FORMATS, get_response_format
+from src import eval_store
 from src.db import get_connection
 from src.db_schema import create_schema
-from src import eval_store
+
+JSONL_PROVENANCE_FIELDS = [
+    "base_url",
+    "models_snapshot",
+    "prompt_tokens",
+    "completion_tokens",
+    "total_tokens",
+    "reasoning_tokens",
+    "cached_prompt_tokens",
+    "system_fingerprint",
+    "latency_ms",
+]
+
+VALID_RESULT = {
+    "decision": "in-scope",
+    "relevance_score": 0.9,
+    "confidence": 0.9,
+    "techniques": ["power analysis"],
+    "rationale": "side-channel attack",
+}
 
 
-def _seed(conn, n=3):
+# ---------------------------------------------------------------------------
+# Fake OpenAI-compatible client
+# ---------------------------------------------------------------------------
+
+def _fake_response(content, usage, model="model-x", fingerprint="fp-123"):
+    return SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+        usage=usage,
+        model=model,
+        system_fingerprint=fingerprint,
+    )
+
+
+def _fake_usage(
+    prompt_tokens=10,
+    completion_tokens=20,
+    total_tokens=30,
+    reasoning_tokens=5,
+    cached_tokens=2,
+):
+    return SimpleNamespace(
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        total_tokens=total_tokens,
+        completion_tokens_details=SimpleNamespace(reasoning_tokens=reasoning_tokens),
+        prompt_tokens_details=SimpleNamespace(cached_tokens=cached_tokens),
+    )
+
+
+def _fake_client(content=VALID_RESULT, **kwargs):
+    """Build a fake client; returns (client, captured) where captured
+    collects one dict of kwargs per create() call and one per models.list()."""
+    call_json = json.dumps(content) if not isinstance(content, str) else content
+    usage = kwargs.get("usage", _fake_usage())
+    model = kwargs.get("model", "model-x")
+    fingerprint = kwargs.get("fingerprint", "fp-123")
+    response_override = kwargs.get("response")
+    captured: dict = {"create_calls": [], "models_list_calls": 0}
+
+    def create(**ckwargs):
+        captured["create_calls"].append(dict(ckwargs))
+        if response_override is not None:
+            return response_override
+        return _fake_response(call_json, usage, model=model, fingerprint=fingerprint)
+
+    def models_list():
+        captured["models_list_calls"] += 1
+        return SimpleNamespace(data=[])
+
+    client = SimpleNamespace(
+        base_url="http://fake.test/v1",
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
+        models=SimpleNamespace(list=models_list),
+    )
+    return client, captured
+
+
+# ---------------------------------------------------------------------------
+# v2 junction DB fixture helper
+# ---------------------------------------------------------------------------
+
+def _seed_v2(conn, n_papers=3, n_queries=2):
+    """Seed queries + papers + paper_queries (v2 junction schema).
+
+    Papers 1..n_papers all linked to query 1; paper 2 also linked to query 2.
+    """
     create_schema(conn)
-    for i in range(1, n + 1):
+    for q in range(1, n_queries + 1):
+        conn.execute(
+            "INSERT INTO queries (id, platform, query_text) VALUES (?, ?, ?)",
+            (q, "acm", f"query {q}"),
+        )
+    for i in range(1, n_papers + 1):
         conn.execute(
             "INSERT INTO papers (id,title,authors,year,abstract,publication_title,doi) "
             "VALUES (?,?,?,?,?,?,?)",
             (i, f"P{i}", "A", 2020, f"abstract {i}", "V", f"10.0/{i}"),
         )
+    for i in range(1, n_papers + 1):
+        conn.execute(
+            "INSERT INTO paper_queries (paper_id, query_id) VALUES (?, ?)", (i, 1)
+        )
+    conn.execute("INSERT INTO paper_queries (paper_id, query_id) VALUES (2, 2)")
     conn.commit()
 
 
-def test_screen_to_jsonl_then_ingest(tmp_path, monkeypatch):
+# ---------------------------------------------------------------------------
+# query_llm
+# ---------------------------------------------------------------------------
+
+def test_query_llm_maps_result_and_provenance():
+    client, captured = _fake_client()
+    call = screening.query_llm(
+        client, "model-x", "SYS", "Title T", "Abstract A",
+        temperature=0.0, response_format="json_object",
+    )
+    assert call.result == VALID_RESULT
+    assert call.model == "model-x"
+    assert call.prompt_tokens == 10
+    assert call.completion_tokens == 20
+    assert call.total_tokens == 30
+    assert call.reasoning_tokens == 5
+    assert call.cached_prompt_tokens == 2
+    assert call.system_fingerprint == "fp-123"
+    assert isinstance(call.latency_ms, int)
+    assert call.latency_ms >= 0
+    kwargs = captured["create_calls"][0]
+    assert kwargs["model"] == "model-x"
+    assert kwargs["temperature"] == 0.0
+    assert kwargs["response_format"] == {"type": "json_object"}
+
+
+def test_query_llm_omits_response_format_when_none():
+    client, captured = _fake_client()
+    screening.query_llm(
+        client, "m", "SYS", "T", "A", temperature=0.0, response_format=None
+    )
+    kwargs = captured["create_calls"][0]
+    assert "response_format" not in kwargs
+    assert kwargs["temperature"] == 0.0
+
+
+def test_query_llm_parses_thinking_prefixed_json():
+    content = (
+        "<thinking>step by step reasoning here</thinking> "
+        + json.dumps(VALID_RESULT)
+    )
+    client, _ = _fake_client(content=content)
+    call = screening.query_llm(client, "m", "SYS", "T", "A", response_format=None)
+    assert call.result == VALID_RESULT
+
+
+def test_query_llm_garbage_response_raises_runtime_error():
+    client, _ = _fake_client(content="no json here at all, sorry")
+    with pytest.raises(RuntimeError):
+        screening.query_llm(client, "m", "SYS", "T", "A")
+
+
+def test_query_llm_falls_back_to_requested_model_when_not_echoed():
+    client, _ = _fake_client(model=None)
+    call = screening.query_llm(client, "requested-model", "SYS", "T", "A")
+    assert call.model == "requested-model"
+
+
+def test_query_llm_usage_absent_maps_to_zeros_and_none():
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(VALID_RESULT)))],
+        model="model-x",
+        system_fingerprint="fp-123",
+    )
+    # No `usage` attribute at all - pins the getattr(response, "usage", None) path.
+    assert not hasattr(response, "usage")
+    client, _ = _fake_client(response=response)
+    call = screening.query_llm(client, "m", "SYS", "T", "A")
+    assert call.result == VALID_RESULT
+    assert call.prompt_tokens == 0
+    assert call.completion_tokens == 0
+    assert call.total_tokens == 0
+    assert call.reasoning_tokens is None
+    assert call.cached_prompt_tokens is None
+
+
+def test_query_llm_usage_without_details_maps_core_tokens_only():
+    usage = SimpleNamespace(prompt_tokens=10, completion_tokens=20, total_tokens=30)
+    # Details objects genuinely absent, not set to None.
+    assert not hasattr(usage, "completion_tokens_details")
+    assert not hasattr(usage, "prompt_tokens_details")
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(VALID_RESULT)))],
+        usage=usage,
+        model="model-x",
+        system_fingerprint="fp-123",
+    )
+    client, _ = _fake_client(response=response)
+    call = screening.query_llm(client, "m", "SYS", "T", "A")
+    assert call.prompt_tokens == 10
+    assert call.completion_tokens == 20
+    assert call.total_tokens == 30
+    assert call.reasoning_tokens is None
+    assert call.cached_prompt_tokens is None
+
+
+# ---------------------------------------------------------------------------
+# _extract_json
+# ---------------------------------------------------------------------------
+
+def test_extract_json_plain():
+    assert screening._extract_json('{"a": 1}') == {"a": 1}
+
+
+def test_extract_json_fenced():
+    payload = json.dumps({"a": 1})
+    text = "Here you go:\n```json\n" + payload + "\n```"
+    assert screening._extract_json(text) == {"a": 1}
+
+
+def test_extract_json_thinking_prefixed():
+    text = "<thinking>reasoning</thinking> " + json.dumps({"a": 1})
+    assert screening._extract_json(text) == {"a": 1}
+
+
+def test_extract_json_malformed_raises():
+    with pytest.raises(RuntimeError):
+        screening._extract_json("no json here")
+
+
+def test_extract_json_skips_malformed_finds_valid_object():
+    text = "{not valid} then " + json.dumps({"a": 1})
+    assert screening._extract_json(text) == {"a": 1}
+
+
+def test_extract_json_thinking_draft_does_not_shadow_final_answer():
+    # REVIEW-016c [blocking]: a balanced JSON draft inside the <thinking>
+    # block must not be returned as the decision payload.
+    text = (
+        '<thinking>Let me draft: {"draft": {"x": 1}} and think more</thinking>'
+        + '{"decision": "in-scope", "relevance_score": 0.9, "confidence": 0.9, '
+        + '"techniques": ["power analysis"], "rationale": "side-channel attack"}'
+    )
+    assert screening._extract_json(text) == VALID_RESULT
+
+
+def test_extract_json_thinking_draft_with_valid_decision_key_yields_final_answer():
+    # Silent-wrong-accept case: the in-thinking draft carries its own valid
+    # "decision" key and must still lose to the final answer.
+    text = (
+        '<thinking>Draft: {"decision": "out-of-scope", "confidence": 0.1} but the '
+        'power trace is decisive.</thinking>'
+        + json.dumps(VALID_RESULT)
+    )
+    assert screening._extract_json(text) == VALID_RESULT
+
+
+# ---------------------------------------------------------------------------
+# get_response_format
+# ---------------------------------------------------------------------------
+
+def test_get_response_format_values():
+    assert PROMPT_RESPONSE_FORMATS == {"p1": "json_object", "p2": "json_object", "p3": None}
+    assert get_response_format("P1") == "json_object"
+    assert get_response_format("p2") == "json_object"
+    assert get_response_format("p3") is None
+    assert get_response_format("P3") is None
+
+
+def test_get_response_format_unknown_id_returns_none():
+    assert get_response_format("p9") is None
+    assert get_response_format("") is None
+    assert get_response_format("not-a-prompt") is None
+
+
+# ---------------------------------------------------------------------------
+# get_papers
+# ---------------------------------------------------------------------------
+
+def test_get_papers_query_ids_filter_without_duplicates():
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=3, n_queries=2)
+        rows = screening.get_papers(conn, [1])
+        assert [r[0] for r in rows] == [1, 2, 3]
+        # Paper 2 is linked to both queries; no duplicates.
+        rows = screening.get_papers(conn, [1, 2])
+        assert [r[0] for r in rows] == [1, 2, 3]
+        rows = screening.get_papers(conn, [2])
+        assert [r[0] for r in rows] == [2]
+        rows = screening.get_papers(conn, [99])
+        assert rows == []
+    finally:
+        conn.close()
+
+
+def test_get_papers_none_returns_full_corpus_ordered_by_id():
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=4, n_queries=2)
+        # Paper 4 is deliberately not linked to any query.
+        rows = screening.get_papers(conn)
+        assert [r[0] for r in rows] == [1, 2, 3, 4]
+        assert all(r[1].startswith("P") for r in rows)
+    finally:
+        conn.close()
+
+
+def test_get_papers_empty_list_returns_full_corpus():
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=4, n_queries=2)
+        # Empty list must behave like None (full corpus), not emit "IN ()".
+        rows = screening.get_papers(conn, [])
+        assert [r[0] for r in rows] == [1, 2, 3, 4]
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# screen_to_jsonl
+# ---------------------------------------------------------------------------
+
+def _assert_record_provenance(rec, expected):
+    assert rec["base_url"] == expected["base_url"]
+    assert rec["models_snapshot"] == expected["models_snapshot"]
+    assert rec["prompt_tokens"] == expected["prompt_tokens"]
+    assert rec["completion_tokens"] == expected["completion_tokens"]
+    assert rec["total_tokens"] == expected["total_tokens"]
+    assert rec["reasoning_tokens"] == expected["reasoning_tokens"]
+    assert rec["cached_prompt_tokens"] == expected["cached_prompt_tokens"]
+    assert rec["system_fingerprint"] == expected["system_fingerprint"]
+    assert isinstance(rec["latency_ms"], int)
+    assert rec["latency_ms"] >= 0
+
+
+def test_screen_to_jsonl_provenance_and_single_models_fetch(tmp_path):
+    client, captured = _fake_client(
+        model="m-real",
+        usage=_fake_usage(
+            prompt_tokens=11, completion_tokens=22, total_tokens=33,
+            reasoning_tokens=7, cached_tokens=3,
+        ),
+    )
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=3, n_queries=2)
+        out = tmp_path / "evals.jsonl"
+        n = screening.screen_to_jsonl(
+            conn, client, "m-real", "SYS", out, [1, 2],
+            prompt_id="P2", temperature=0.5, run=2,
+            base_url="http://faith.example/v1",
+        )
+        assert n == 3
+    finally:
+        conn.close()
+    # models_snapshot is fetched exactly once across all N papers.
+    assert captured["models_list_calls"] == 1
+    lines = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert len(lines) == 3
+    expected = {
+        "base_url": "http://faith.example/v1",
+        "models_snapshot": "[]",
+        "prompt_tokens": 11,
+        "completion_tokens": 22,
+        "total_tokens": 33,
+        "reasoning_tokens": 7,
+        "cached_prompt_tokens": 3,
+        "system_fingerprint": "fp-123",
+    }
+    for rec in lines:
+        _assert_record_provenance(rec, expected)
+        assert rec["model"] == "m-real"
+        assert rec["prompt_id"] == "P2"
+        assert rec["temperature"] == 0.5
+        assert rec["run"] == 2
+    assert [r["paper_id"] for r in lines] == [1, 2, 3]
+
+
+def test_screen_to_jsonl_p3_calls_without_response_format(tmp_path):
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        out = tmp_path / "evals_p3.jsonl"
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out, [1], prompt_id="p3",
+        )
+        assert n == 2
+    finally:
+        conn.close()
+    for kwargs in captured["create_calls"]:
+        assert "response_format" not in kwargs
+    lines = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert {r["prompt_id"] for r in lines} == {"p3"}
+
+
+def test_screen_to_jsonl_p1_passes_json_object_response_format(tmp_path):
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        out = tmp_path / "evals_p1.jsonl"
+        screening.screen_to_jsonl(conn, client, "m", "SYS", out, [1], prompt_id="P1")
+    finally:
+        conn.close()
+    for kwargs in captured["create_calls"]:
+        assert kwargs["response_format"] == {"type": "json_object"}
+
+
+def test_screen_to_jsonl_invalid_decision_raises_after_retries(tmp_path):
+    bad = dict(VALID_RESULT, decision="keep")
+    client, captured = _fake_client(content=bad)
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=1, n_queries=2)
+        out = tmp_path / "evals_bad.jsonl"
+        with pytest.raises(RuntimeError, match="failed after 3 attempts"):
+            screening.screen_to_jsonl(
+                conn, client, "m", "SYS", out, [1], max_retries=3
+            )
+    finally:
+        conn.close()
+    # All 3 retries were consumed on the single paper.
+    assert len(captured["create_calls"]) == 3
+
+
+def test_screen_to_jsonl_dry_run_null_provenance_and_no_client_calls(tmp_path):
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=3, n_queries=2)
+        out = tmp_path / "dry.jsonl"
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out, [1], prompt_id="P2",
+            dry_run=True, base_url="http://faith.example/v1",
+        )
+        assert n == 3
+    finally:
+        conn.close()
+    # dry_run must not touch the models endpoint or chat completions.
+    assert captured["models_list_calls"] == 0
+    assert captured["create_calls"] == []
+    lines = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert len(lines) == 3
+    assert [r["paper_id"] for r in lines] == [1, 2, 3]
+    for rec in lines:
+        assert rec["models_snapshot"] == "[]"
+        assert rec["prompt_tokens"] is None
+        assert rec["completion_tokens"] is None
+        assert rec["total_tokens"] is None
+        assert rec["reasoning_tokens"] is None
+        assert rec["cached_prompt_tokens"] is None
+        assert rec["system_fingerprint"] is None
+        assert rec["latency_ms"] is None
+        assert rec["rationale"] == "[DRY RUN]"
+        assert rec["base_url"] == "http://faith.example/v1"
+
+
+def test_screen_to_jsonl_failure_keeps_prior_out_path_and_removes_temp(tmp_path):
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        out = tmp_path / "evals_atomic.jsonl"
+        # Pre-existing full record from a prior run.
+        prior_record = {
+            "eval_id": "eval-0-1", "paper_id": 1, "title": "P1", "method": "llm",
+            "model": "m", "model_version": "", "prompt_id": "P1",
+            "decision": "in-scope", "score": 0.9, "confidence": 0.9,
+            "matched_keywords": ["power analysis"], "rationale": "prior run",
+            "temperature": 0.0, "run": 0, "timestamp": "",
+            "base_url": "http://old.test/v1", "models_snapshot": "[]",
+            "prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3,
+            "reasoning_tokens": None, "cached_prompt_tokens": None,
+            "system_fingerprint": None, "latency_ms": 5,
+        }
+        out.write_text(json.dumps(prior_record) + "\n", encoding="utf-8")
+
+        # First paper succeeds; the second exhausts its retries.
+        calls = {"n": 0}
+
+        def create(**ckwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                content = json.dumps(VALID_RESULT)
+            else:
+                content = json.dumps(dict(VALID_RESULT, decision="keep"))
+            return _fake_response(content, _fake_usage())
+
+        client = SimpleNamespace(
+            base_url="http://fake.test/v1",
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
+            models=SimpleNamespace(list=lambda: SimpleNamespace(data=[])),
+        )
+        with pytest.raises(RuntimeError, match="failed after 2 attempts"):
+            screening.screen_to_jsonl(
+                conn, client, "m", "SYS", out, [1], max_retries=2
+            )
+    finally:
+        conn.close()
+    # 1 successful call for paper 1 + 2 failed attempts for paper 2.
+    assert calls["n"] == 3
+    # out_path retains exactly the prior record - not truncated, not extended.
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0]) == prior_record
+    # The temp file was cleaned up: only out_path remains in the directory.
+    assert [p.name for p in tmp_path.iterdir()] == [out.name]
+
+
+# ---------------------------------------------------------------------------
+# End-to-end: screen -> JSONL -> ingest
+# ---------------------------------------------------------------------------
+
+def test_screen_to_jsonl_then_ingest(tmp_path):
     db = tmp_path / "t.db"
     with get_connection(db) as conn:
-        _seed(conn, 3)
+        _seed_v2(conn, n_papers=3, n_queries=2)
 
-    def fake_query_llm(client, model, system_prompt, title, abstract, timeout=30.0):
-        return {
-            "decision": "in-scope",
-            "relevance_score": 0.9,
-            "confidence": 0.9,
-            "techniques": ["power analysis"],
-            "rationale": "side-channel attack",
-        }, 10
-
-    monkeypatch.setattr(screening, "query_llm", fake_query_llm)
+    client, captured = _fake_client(
+        model="model-x",
+        usage=_fake_usage(
+            prompt_tokens=11, completion_tokens=22, total_tokens=33,
+            reasoning_tokens=7, cached_tokens=3,
+        ),
+    )
     out = tmp_path / "evals.jsonl"
     with get_connection(db) as conn:
         n = screening.screen_to_jsonl(
-            conn, None, "model-x", "SYS", out, [1, 2, 3],
+            conn, client, "model-x", "SYS", out, [1, 2],
             prompt_id="P2", model_version="v1", temperature=0.0, run=1,
+            base_url="http://faith.example/v1",
         )
         assert n == 3
         res = eval_store.ingest_eval_file(conn, out)
@@ -52,8 +559,42 @@ def test_screen_to_jsonl_then_ingest(tmp_path, monkeypatch):
         runs = eval_store.list_runs(conn)
         assert runs[0]["model"] == "model-x"
         assert runs[0]["prompt_id"] == "P2"
+        # Ingest currently consumes these evals fields; verify they landed.
+        row = conn.execute(
+            "SELECT decision, score, confidence, rationale, "
+            "matched_keywords, latency_ms FROM evals WHERE paper_id = 1"
+        ).fetchone()
+        assert row["decision"] == "in-scope"
+        assert row["score"] == 0.9
+        assert row["confidence"] == 0.9
+        assert row["rationale"] == "side-channel attack"
+        assert json.loads(row["matched_keywords"]) == ["power analysis"]
+        assert isinstance(row["latency_ms"], int) and row["latency_ms"] >= 0
+        # latency_ms is the one provenance field the current ingest already stores.
 
-    lines = [json.loads(l) for l in out.read_text().splitlines() if l.strip()]
-    assert lines[0]["decision"] == "in-scope"
-    assert lines[0]["method"] == "llm"
-    assert lines[0]["matched_keywords"] == ["power analysis"]
+    lines = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert len(lines) == 3
+    assert [r["paper_id"] for r in lines] == [1, 2, 3]
+    for rec in lines:
+        assert rec["decision"] == "in-scope"
+        assert rec["method"] == "llm"
+        assert rec["model"] == "model-x"
+        assert rec["prompt_id"] == "P2"
+        assert rec["matched_keywords"] == ["power analysis"]
+        # New provenance fields land in the JSONL records; the 6 token/fingerprint
+        # fields are persisted to the DB by the stage-3 ingest, so they are asserted
+        # on the JSONL lines here.
+        for field in JSONL_PROVENANCE_FIELDS:
+            assert field in rec, f"missing provenance field {field!r} in JSONL record"
+        _assert_record_provenance(rec, {
+            "base_url": "http://faith.example/v1",
+            "models_snapshot": "[]",
+            "prompt_tokens": 11,
+            "completion_tokens": 22,
+            "total_tokens": 33,
+            "reasoning_tokens": 7,
+            "cached_prompt_tokens": 3,
+            "system_fingerprint": "fp-123",
+        })
+    # The models endpoint was hit exactly once for the whole run.
+    assert captured["models_list_calls"] == 1
