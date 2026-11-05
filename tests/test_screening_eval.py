@@ -13,6 +13,8 @@ All LLM calls use a mocked client — no network.
 
 import json
 import sqlite3
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -598,3 +600,207 @@ def test_screen_to_jsonl_then_ingest(tmp_path):
         })
     # The models endpoint was hit exactly once for the whole run.
     assert captured["models_list_calls"] == 1
+
+
+# ---------------------------------------------------------------------------
+# TASK-016 stage 5: limit, concurrency, retry backoff
+# ---------------------------------------------------------------------------
+
+def test_screen_to_jsonl_limit_first_n_by_id(tmp_path):
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=5, n_queries=2)
+        out = tmp_path / "limited.jsonl"
+        n = screening.screen_to_jsonl(conn, client, "m", "SYS", out, limit=2)
+        assert n == 2
+    finally:
+        conn.close()
+    lines = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert [r["paper_id"] for r in lines] == [1, 2]
+    # Only the limited papers were sent to the LLM.
+    assert len(captured["create_calls"]) == 2
+
+
+def test_screen_to_jsonl_limit_zero_raises_value_error(tmp_path):
+    client, _ = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=3, n_queries=2)
+        out = tmp_path / "bad_limit.jsonl"
+        with pytest.raises(ValueError, match="limit"):
+            screening.screen_to_jsonl(conn, client, "m", "SYS", out, limit=0)
+    finally:
+        conn.close()
+    assert not out.exists()
+
+
+def test_screen_to_jsonl_limit_negative_raises_value_error(tmp_path):
+    client, _ = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=3, n_queries=2)
+        out = tmp_path / "bad_limit_neg.jsonl"
+        with pytest.raises(ValueError, match="limit"):
+            screening.screen_to_jsonl(conn, client, "m", "SYS", out, limit=-1)
+    finally:
+        conn.close()
+    assert not out.exists()
+
+
+def test_screen_to_jsonl_concurrency_nonpositive_raises_value_error(tmp_path):
+    client, _ = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=3, n_queries=2)
+        out = tmp_path / "bad_concurrency.jsonl"
+        for bad in (0, -1):
+            with pytest.raises(ValueError, match="concurrency"):
+                screening.screen_to_jsonl(conn, client, "m", "SYS", out, concurrency=bad)
+    finally:
+        conn.close()
+    assert not out.exists()
+
+
+def test_screen_to_jsonl_concurrency_writes_all_in_id_order_and_fetches_models_once(tmp_path):
+    n_papers = 8
+    worker_threads: list[int] = []
+    models_list_calls = {"n": 0}
+
+    def create(**ckwargs):
+        worker_threads.append(threading.get_ident())
+        time.sleep(0.01)
+        return _fake_response(json.dumps(VALID_RESULT), _fake_usage())
+
+    def models_list():
+        models_list_calls["n"] += 1
+        return SimpleNamespace(data=[])
+
+    client = SimpleNamespace(
+        base_url="http://fake.test/v1",
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
+        models=SimpleNamespace(list=models_list),
+    )
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=n_papers, n_queries=2)
+        out = tmp_path / "concurrent.jsonl"
+        n = screening.screen_to_jsonl(conn, client, "m", "SYS", out, concurrency=4)
+        assert n == n_papers
+    finally:
+        conn.close()
+    # The models endpoint is hit exactly once for the whole run, not per worker.
+    assert models_list_calls["n"] == 1
+    # The pool actually overlapped papers on multiple worker threads.
+    assert len(set(worker_threads)) > 1
+    lines = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+    # Output order is the original paper-id order, not completion order.
+    assert [r["paper_id"] for r in lines] == list(range(1, n_papers + 1))
+    for rec in lines:
+        assert rec["decision"] == "in-scope"
+        assert rec["score"] == 0.9
+        assert rec["confidence"] == 0.9
+        assert rec["total_tokens"] == 30
+        assert rec["models_snapshot"] == "[]"
+        assert rec["base_url"] == "http://fake.test/v1"
+
+
+def test_screen_to_jsonl_concurrency_one_matches_sequential_semantics(tmp_path):
+    worker_threads: list[int] = []
+
+    def create(**ckwargs):
+        worker_threads.append(threading.get_ident())
+        time.sleep(0.01)
+        return _fake_response(json.dumps(VALID_RESULT), _fake_usage())
+
+    client = SimpleNamespace(
+        base_url="http://fake.test/v1",
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
+        models=SimpleNamespace(list=lambda: SimpleNamespace(data=[])),
+    )
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=3, n_queries=2)
+        out = tmp_path / "serial.jsonl"
+        n = screening.screen_to_jsonl(conn, client, "m", "SYS", out, concurrency=1)
+        assert n == 3
+    finally:
+        conn.close()
+    assert len(set(worker_threads)) == 1
+    lines = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert [r["paper_id"] for r in lines] == [1, 2, 3]
+
+
+def test_screen_to_jsonl_concurrency_failure_keeps_prior_out_path_and_removes_temp(tmp_path, monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=3, n_queries=2)
+        out = tmp_path / "evals_atomic_concurrent.jsonl"
+        prior_record = {
+            "eval_id": "eval-0-1", "paper_id": 1, "title": "P1", "method": "llm",
+            "model": "m", "model_version": "", "prompt_id": "P1",
+            "decision": "in-scope", "score": 0.9, "confidence": 0.9,
+            "matched_keywords": ["power analysis"], "rationale": "prior run",
+            "temperature": 0.0, "run": 0, "timestamp": "",
+            "base_url": "http://old.test/v1", "models_snapshot": "[]",
+            "prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3,
+            "reasoning_tokens": None, "cached_prompt_tokens": None,
+            "system_fingerprint": None, "latency_ms": 5,
+        }
+        out.write_text(json.dumps(prior_record) + "\n", encoding="utf-8")
+
+        def create(**ckwargs):
+            if "<title>P2</title>" in ckwargs["messages"][1]["content"]:
+                raise RuntimeError("paper 2 always fails")
+            return _fake_response(json.dumps(VALID_RESULT), _fake_usage())
+
+        client = SimpleNamespace(
+            base_url="http://fake.test/v1",
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
+            models=SimpleNamespace(list=lambda: SimpleNamespace(data=[])),
+        )
+        with pytest.raises(RuntimeError, match="Paper 2 failed after 2 attempts"):
+            screening.screen_to_jsonl(
+                conn, client, "m", "SYS", out, [1], max_retries=2, concurrency=4
+            )
+    finally:
+        conn.close()
+    # out_path retains exactly the prior record - not truncated, not extended.
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0]) == prior_record
+    # The temp file was cleaned up: only out_path remains in the directory.
+    assert [p.name for p in tmp_path.iterdir()] == [out.name]
+
+
+def test_screen_to_jsonl_retry_backoff_sleeps_then_succeeds(tmp_path, monkeypatch):
+    sleeps: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda s: sleeps.append(s))
+    attempts = {"n": 0}
+
+    def create(**ckwargs):
+        attempts["n"] += 1
+        if attempts["n"] <= 2:
+            raise RuntimeError("transient failure")
+        return _fake_response(json.dumps(VALID_RESULT), _fake_usage())
+
+    client = SimpleNamespace(
+        base_url="http://fake.test/v1",
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
+        models=SimpleNamespace(list=lambda: SimpleNamespace(data=[])),
+    )
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=1, n_queries=2)
+        out = tmp_path / "backoff.jsonl"
+        n = screening.screen_to_jsonl(conn, client, "m", "SYS", out, [1], max_retries=3)
+        assert n == 1
+    finally:
+        conn.close()
+    # Two failed attempts then success on the third: 2**0 and 2**1 second sleeps.
+    assert attempts["n"] == 3
+    assert sleeps == [1.0, 2.0]
+    lines = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert lines[0]["paper_id"] == 1
+    assert lines[0]["decision"] == "in-scope"

@@ -20,6 +20,7 @@ Usage:
 
 from __future__ import annotations
 
+import concurrent.futures
 import html
 import json
 import logging
@@ -473,6 +474,8 @@ def screen_to_jsonl(
     run: int = 1,
     dry_run: bool = False,
     base_url: Optional[str] = None,
+    limit: Optional[int] = None,
+    concurrency: int = 5,
 ) -> int:
     """Screen papers and write eval JSONL (one line per paper).
 
@@ -484,6 +487,18 @@ def screen_to_jsonl(
     ``models_snapshot`` captured once at run start. ``query_ids=None`` (or an
     empty list) screens the full corpus.
 
+    ``limit`` keeps only the first N papers by id — the corpus is already
+    id-ordered, so the selection is deterministic; ``limit=None`` screens all
+    selected papers, and a non-positive ``limit`` raises ``ValueError``.
+
+    ``concurrency`` is the number of worker threads issuing LLM requests in
+    parallel; the vLLM server batches concurrent requests internally
+    (continuous batching), so client-side concurrency gives near-linear
+    speedup. ``concurrency=1`` preserves the original sequential semantics.
+    The models snapshot and the base URL are resolved once per run, before the
+    pool starts, and records are always written in the original paper-id order
+    regardless of completion order, so the output is deterministic.
+
     Atomicity: records are written to a temporary file in the same directory
     as ``out_path`` and moved into place via ``os.replace`` only after the
     whole run succeeds. If the run fails mid-way (e.g. a paper exhausts its
@@ -494,17 +509,23 @@ def screen_to_jsonl(
     out_path = Path(out_path)
     if base_url is None:
         base_url = str(client.base_url)
+    if limit is not None and limit <= 0:
+        raise ValueError(f"limit must be a positive integer, got {limit}")
+    if concurrency < 1:
+        raise ValueError(f"concurrency must be a positive integer, got {concurrency}")
     response_format = get_response_format(prompt_id)
     models_snapshot = (
         fetch_models_snapshot(client) if client is not None and not dry_run else "[]"
     )
     papers = get_papers(conn, query_ids)
+    if limit is not None:
+        papers = papers[:limit]
     lines_written = 0
     tmp_path_ = out_path.with_name(f"{out_path.name}.tmp.{os.getpid()}.{time.time_ns()}")
     try:
         with tmp_path_.open("w", encoding="utf-8") as fh:
-            for paper_id, title, abstract in papers:
-                if dry_run:
+            if dry_run:
+                for paper_id, title, abstract in papers:
                     record = {
                         "eval_id": f"eval-{run}-{paper_id}", "paper_id": paper_id,
                         "title": title, "method": "llm", "model": model,
@@ -520,50 +541,64 @@ def screen_to_jsonl(
                     }
                     fh.write(json.dumps(record, ensure_ascii=False) + "\n")
                     lines_written += 1
-                    continue
-                for attempt in range(max_retries):
-                    try:
-                        call = query_llm(
-                            client, model, system_prompt, title, abstract,
-                            temperature=temperature,
-                            response_format=response_format,
-                            timeout=60.0,
-                        )
-                        ev = _normalize_eval_result(call.result)
-                        record = {
-                            "eval_id": f"eval-{run}-{paper_id}",
-                            "paper_id": paper_id,
-                            "title": title,
-                            "method": "llm",
-                            "model": model,
-                            "model_version": model_version,
-                            "prompt_id": prompt_id,
-                            "decision": ev["decision"],
-                            "score": ev["score"],
-                            "confidence": ev["confidence"],
-                            "matched_keywords": ev["matched_keywords"],
-                            "rationale": ev["rationale"],
-                            "temperature": temperature,
-                            "run": run,
-                            "timestamp": datetime.now(timezone.utc).isoformat(),
-                            "base_url": base_url,
-                            "models_snapshot": models_snapshot,
-                            "prompt_tokens": call.prompt_tokens,
-                            "completion_tokens": call.completion_tokens,
-                            "total_tokens": call.total_tokens,
-                            "reasoning_tokens": call.reasoning_tokens,
-                            "cached_prompt_tokens": call.cached_prompt_tokens,
-                            "system_fingerprint": call.system_fingerprint,
-                            "latency_ms": call.latency_ms,
-                        }
-                        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
-                        lines_written += 1
-                        print(f"  Paper {paper_id}: {ev['decision']} (conf={ev['confidence']})")
-                        break
-                    except Exception as exc:
-                        print(f"  attempt {attempt + 1}/{max_retries} failed for paper {paper_id}: {exc}")
-                else:
+            else:
+                def screen_one(paper_id: int, title: str, abstract: str) -> dict[str, Any]:
+                    """One paper: retry loop with backoff, then the JSONL record."""
+                    for attempt in range(max_retries):
+                        try:
+                            call = query_llm(
+                                client, model, system_prompt, title, abstract,
+                                temperature=temperature,
+                                response_format=response_format,
+                                timeout=60.0,
+                            )
+                            ev = _normalize_eval_result(call.result)
+                            return {
+                                "eval_id": f"eval-{run}-{paper_id}",
+                                "paper_id": paper_id,
+                                "title": title,
+                                "method": "llm",
+                                "model": model,
+                                "model_version": model_version,
+                                "prompt_id": prompt_id,
+                                "decision": ev["decision"],
+                                "score": ev["score"],
+                                "confidence": ev["confidence"],
+                                "matched_keywords": ev["matched_keywords"],
+                                "rationale": ev["rationale"],
+                                "temperature": temperature,
+                                "run": run,
+                                "timestamp": datetime.now(timezone.utc).isoformat(),
+                                "base_url": base_url,
+                                "models_snapshot": models_snapshot,
+                                "prompt_tokens": call.prompt_tokens,
+                                "completion_tokens": call.completion_tokens,
+                                "total_tokens": call.total_tokens,
+                                "reasoning_tokens": call.reasoning_tokens,
+                                "cached_prompt_tokens": call.cached_prompt_tokens,
+                                "system_fingerprint": call.system_fingerprint,
+                                "latency_ms": call.latency_ms,
+                            }
+                        except Exception as exc:
+                            print(f"  attempt {attempt + 1}/{max_retries} failed for paper {paper_id}: {exc}")
+                            if attempt + 1 < max_retries:
+                                time.sleep(2 ** attempt)
                     raise RuntimeError(f"Paper {paper_id} failed after {max_retries} attempts")
+
+                with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as pool:
+                    futures: dict[int, concurrent.futures.Future[dict[str, Any]]] = {
+                        paper_id: pool.submit(screen_one, paper_id, title, abstract)
+                        for paper_id, title, abstract in papers
+                    }
+                    records: dict[int, dict[str, Any]] = {
+                        paper_id: future.result()
+                        for paper_id, future in futures.items()
+                    }
+                for paper_id, _title, _abstract in papers:
+                    record = records[paper_id]
+                    fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    lines_written += 1
+                    print(f"  Paper {paper_id}: {record['decision']} (conf={record['confidence']})")
         os.replace(tmp_path_, out_path)
     except BaseException:
         try:

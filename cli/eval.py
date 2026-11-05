@@ -119,6 +119,10 @@ def main(argv: list[str] | None = None) -> int:
     screen_p.add_argument("--run", type=int, default=1)
     screen_p.add_argument("--db", default="results.db", help="SQLite database path")
     screen_p.add_argument("--dry-run", action="store_true")
+    screen_p.add_argument("--limit", type=int, default=None,
+                          help="screen only the first N papers (by id); default: all")
+    screen_p.add_argument("--concurrency", type=int, default=5,
+                          help="concurrent LLM requests (server-side continuous batching); default 5")
 
     judge_p = sub.add_parser("judge", help="Run LLM-as-judge evaluation on an eval run")
     judge_p.add_argument("--run-id", type=int, required=True, help="Eval run id to judge")
@@ -193,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
                 query_ids=args.query_ids, prompt_id=args.prompt_id,
                 model_version=args.model_version, temperature=args.temperature,
                 run=args.run, dry_run=args.dry_run,
+                limit=args.limit, concurrency=args.concurrency,
             )
         print(f"Wrote {n} eval record(s) to {args.out}")
 

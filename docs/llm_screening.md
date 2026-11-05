@@ -65,7 +65,9 @@ subtle (P3), and the critical "ML/modeling is OUT OF SCOPE" rule repeated at the
 puf eval screen \
   --model "$MODEL" \
   --prompt-id P2 \
-  --out data/evals/llm_p2_${MODEL}.jsonl
+  --out data/evals/llm_p2_${MODEL}.jsonl \
+  --limit 500 \
+  --concurrency 5
 ```
 
 This writes one JSONL line per paper. Ingest it into the database with:
@@ -93,7 +95,8 @@ queries via the `paper_queries` junction table.
 
 Other flags keep their defaults: `--prompt-id` (default `P1`),
 `--model-version` (default empty), `--temperature` (default `0.0`), `--run`
-(default `1`), `--db` (default `results.db`), and `--dry-run`.
+(default `1`), `--db` (default `results.db`), `--limit` (default: all papers),
+`--concurrency` (default `5`), and `--dry-run`.
 
 ```bash
 # Screen a subset of papers against a specific query, full flags explicit:
@@ -105,6 +108,14 @@ puf eval screen \
   --prompt-id P2 \
   --out data/evals/llm_p2_${MODEL}.jsonl
 ```
+
+### Batching
+
+The endpoint exposes single-conversation chat completions (no multi-input
+batch API); `--concurrency` issues parallel requests which the vLLM server
+batches internally (continuous batching). Output order is deterministic
+(paper id) regardless of completion order. Default 5 — lower it if you see
+rate limiting.
 
 ## Verification
 

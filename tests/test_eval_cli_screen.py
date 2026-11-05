@@ -239,3 +239,26 @@ def test_screen_missing_env_vars_names_var_and_exits_2(tmp_path, capsys, monkeyp
     assert "LLM_BASE_URL" in stderr
     assert DUMMY_BASE_URL not in stderr
     assert DUMMY_API_KEY not in stderr
+
+
+def test_screen_dry_run_limit_and_concurrency_flags(tmp_path, monkeypatch):
+    """--limit/--concurrency parse and pass through to screen_to_jsonl; the
+    dry-run record count is min(limit, papers) in paper-id order."""
+    db = tmp_path / "t.db"
+    _seed_db(db, 4)
+    out = tmp_path / "screen.jsonl"
+    monkeypatch.setenv("LLM_BASE_URL", DUMMY_BASE_URL)
+    monkeypatch.setenv("LLM_API_KEY", DUMMY_API_KEY)
+    _install_capturing_openai(monkeypatch)
+
+    rc = eval_main([
+        "screen", "--model", CONFIGURED_MODELS[0],
+        "--out", str(out), "--db", str(db),
+        "--limit", "2", "--concurrency", "3", "--dry-run",
+    ])
+
+    assert rc == 0
+    records = _read_jsonl(out)
+    assert len(records) == min(2, 4)
+    assert [r["paper_id"] for r in records] == [1, 2]
+    assert all(r["rationale"] == "[DRY RUN]" for r in records)
