@@ -117,6 +117,31 @@ batches internally (continuous batching). Output order is deterministic
 (paper id) regardless of completion order. Default 5 — lower it if you see
 rate limiting.
 
+## Pilot (2026-11-05)
+
+First end-to-end pilot of the LLM path against the real endpoint, run before
+the full 9-config grid.
+
+- **Scope:** 10 papers (first 10 by id) x qwen38-27b x P3 (prompt p3),
+  temperature 0, run 1, concurrency 5; endpoint
+  https://llms.innkube.fim.uni-passau.de (via `LLM_BASE_URL`/`LLM_API_KEY`);
+  output `data/evals/pilot_qwen38-27b_p3_run1.jsonl`; ingested into a scratch
+  DB (the live `results.db` was not modified by the pilot).
+- **Result:** 10/10 classified out-of-scope (confidence 0.98-1.0); wall time
+  24.7s for the 10 calls; per-call `latency_ms` 5.7-9.8s (avg 7.5s);
+  `prompt_tokens` avg ~1305; `completion_tokens` avg ~327 (reasoning_tokens
+  avg ~142 — thinking path active); `system_fingerprint`
+  `vllm-0.29.0-tp2-374bd135` on all rows; `models_snapshot` stored (raw
+  `/v1/models`, 1136 chars).
+- **Provenance check:** all 7 per-call columns non-NULL;
+  `total_tokens` = `prompt_tokens` + `completion_tokens` on every row; one row
+  cross-checked JSONL vs DB field-by-field (match).
+- **Note:** the pilot verifies the pipeline and provenance, NOT label quality
+  (label accuracy is evaluated in stage 8 against `ground_truth_consensus`).
+- **Throughput:** ~12.4s per 5-call batch at concurrency 5 -> full 9-config
+  grid (4,992 papers x 9 = 44,928 calls) estimated ~31h wall at concurrency 5
+  (proportionally less at higher concurrency, subject to endpoint limits).
+
 ## Verification
 
 `verify_excerpt` (legacy 2-class path) still checks excerpt presence. For the eval
