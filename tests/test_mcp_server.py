@@ -221,7 +221,7 @@ def test_tool_registry_matches_spec():
     assert names == {
         "list_papers", "get_paper", "get_paper_by_doi", "search_papers",
         "get_paper_provenance", "execute_select", "insert_paper",
-        "store_analysis", "list_analysis",
+        "store_analysis", "list_analysis", "get_prewritten_sql",
     }
 
 

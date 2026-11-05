@@ -2,7 +2,10 @@
 
 import sqlite3
 
+import pytest
+
 from src.db_schema import (
+    MIGRATIONS,
     apply_migrations,
     create_schema,
     ensure_schema,
@@ -95,3 +98,178 @@ def test_get_applied_versions_empty():
     create_schema(conn)
     assert get_applied_versions(conn) == set()
     conn.close()
+
+
+# ---------------------------------------------------------------------------
+# v7: add_evals_call_provenance
+# ---------------------------------------------------------------------------
+
+EVALS_V7_COLUMNS = (
+    "prompt_tokens",
+    "completion_tokens",
+    "total_tokens",
+    "reasoning_tokens",
+    "cached_prompt_tokens",
+    "system_fingerprint",
+)
+
+EVAL_RUNS_V7_COLUMNS = (
+    "base_url",
+    "models_snapshot",
+)
+
+
+def _make_legacy_evals_db() -> sqlite3.Connection:
+    """Create a pre-v7 database with the old evals/eval_runs definitions.
+
+    The legacy tables carry the old column sets only (no v7 provenance
+    columns), with sample rows so the migration's data-preservation can be
+    verified.
+    """
+    conn = sqlite3.connect(":memory:")
+    conn.executescript("""
+        CREATE TABLE papers (
+            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            authors TEXT NOT NULL,
+            year INTEGER NOT NULL,
+            abstract TEXT NOT NULL,
+            publication_title TEXT NOT NULL,
+            doi TEXT UNIQUE,
+            keywords TEXT,
+            created_at TEXT NOT NULL DEFAULT current_timestamp,
+            updated_at TEXT NOT NULL DEFAULT current_timestamp
+        );
+        CREATE TABLE relevance_evals (
+            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            paper_id INTEGER NOT NULL,
+            method TEXT NOT NULL,
+            score REAL NOT NULL,
+            is_relevant BOOLEAN NOT NULL,
+            threshold REAL NOT NULL,
+            details TEXT,
+            evaluated_at TEXT NOT NULL DEFAULT current_timestamp
+        );
+        CREATE TABLE eval_runs (
+            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            method TEXT NOT NULL,
+            model TEXT NOT NULL,
+            model_version TEXT NOT NULL DEFAULT '',
+            prompt_id TEXT NOT NULL DEFAULT '',
+            temperature REAL NOT NULL DEFAULT 0.0,
+            run_index INTEGER NOT NULL DEFAULT 1,
+            config_hash TEXT,
+            notes TEXT,
+            created_at TEXT NOT NULL DEFAULT current_timestamp,
+            UNIQUE (method, model, model_version, prompt_id, temperature, run_index)
+        );
+        CREATE TABLE evals (
+            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            run_id INTEGER NOT NULL,
+            paper_id INTEGER NOT NULL,
+            decision TEXT NOT NULL
+                CHECK (decision IN ('in-scope', 'out-of-scope', 'hybrid')),
+            score REAL,
+            confidence REAL,
+            rationale TEXT,
+            matched_keywords TEXT,
+            latency_ms INTEGER,
+            created_at TEXT NOT NULL DEFAULT current_timestamp,
+            UNIQUE (run_id, paper_id)
+        );
+    """)
+    conn.execute(
+        "INSERT INTO papers (title, authors, year, abstract, publication_title) "
+        "VALUES (?, ?, ?, ?, ?)",
+        ("Paper A", "Smith", 2023, "Abstract A", "Journal A"),
+    )
+    conn.execute(
+        "INSERT INTO eval_runs (method, model, notes) VALUES (?, ?, ?)",
+        ("llm", "test-model", "legacy note"),
+    )
+    run_id = conn.execute("SELECT id FROM eval_runs").fetchone()[0]
+    conn.execute(
+        "INSERT INTO evals (run_id, paper_id, decision, score, latency_ms) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (run_id, 1, "in-scope", 0.9, 42),
+    )
+    conn.commit()
+    return conn
+
+
+def test_fresh_db_has_v7_columns():
+    conn = sqlite3.connect(":memory:")
+    create_schema(conn)
+    ensure_schema(conn)
+    eval_cols = {r[1] for r in conn.execute("PRAGMA table_info(evals)")}
+    assert set(EVALS_V7_COLUMNS) <= eval_cols
+    run_cols = {r[1] for r in conn.execute("PRAGMA table_info(eval_runs)")}
+    assert set(EVAL_RUNS_V7_COLUMNS) <= run_cols
+    assert 7 in get_applied_versions(conn)
+    conn.close()
+
+
+def test_legacy_db_migration_adds_v7_columns_and_preserves_data():
+    conn = _make_legacy_evals_db()
+    applied = apply_migrations(conn)
+    assert 7 in applied
+
+    eval_cols = {r[1] for r in conn.execute("PRAGMA table_info(evals)")}
+    assert set(EVALS_V7_COLUMNS) <= eval_cols
+    run_cols = {r[1] for r in conn.execute("PRAGMA table_info(eval_runs)")}
+    assert set(EVAL_RUNS_V7_COLUMNS) <= run_cols
+
+    run = conn.execute(
+        "SELECT method, model, notes, base_url, models_snapshot FROM eval_runs"
+    ).fetchone()
+    assert (run[0], run[1], run[2]) == ("llm", "test-model", "legacy note")
+    assert (run[3], run[4]) == (None, None)
+
+    ev = conn.execute(
+        "SELECT decision, score, latency_ms, prompt_tokens, completion_tokens, "
+        "total_tokens, reasoning_tokens, cached_prompt_tokens, system_fingerprint "
+        "FROM evals"
+    ).fetchone()
+    assert (ev[0], ev[1], ev[2]) == ("in-scope", 0.9, 42)
+    assert ev[3:] == (None,) * 6
+
+    count_v7 = conn.execute(
+        "SELECT COUNT(*) FROM schema_migrations WHERE version = 7"
+    ).fetchone()[0]
+    assert count_v7 == 1
+
+    # The old UNIQUE constraints survive the additive migration.
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO evals (run_id, paper_id, decision) VALUES (1, 1, 'hybrid')"
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO eval_runs (method, model) VALUES ('llm', 'test-model')"
+        )
+    conn.close()
+
+
+def test_apply_migrations_idempotent_v7():
+    conn = _make_legacy_evals_db()
+    apply_migrations(conn)
+    eval_cols_after_first = [r[1] for r in conn.execute("PRAGMA table_info(evals)")]
+    second = apply_migrations(conn)
+    assert second == []
+    eval_cols = [r[1] for r in conn.execute("PRAGMA table_info(evals)")]
+    assert eval_cols == eval_cols_after_first
+    assert len(eval_cols) == len(set(eval_cols))
+    run_cols = [r[1] for r in conn.execute("PRAGMA table_info(eval_runs)")]
+    assert len(run_cols) == len(set(run_cols))
+    count_v7 = conn.execute(
+        "SELECT COUNT(*) FROM schema_migrations WHERE version = 7"
+    ).fetchone()[0]
+    assert count_v7 == 1
+    conn.close()
+
+
+def test_migration_7_registered_in_order():
+    v7 = [(version, name) for (version, name, _) in MIGRATIONS if version == 7]
+    assert v7 == [(7, "add_evals_call_provenance")]
+    versions = sorted(version for (version, _, _) in MIGRATIONS)
+    assert versions == [1, 2, 3, 4, 5, 6, 7]

@@ -173,6 +173,8 @@ CREATE TABLE IF NOT EXISTS eval_runs (
     run_index INTEGER NOT NULL DEFAULT 1,
     config_hash TEXT,
     notes TEXT,
+    base_url TEXT,
+    models_snapshot TEXT,
     created_at TEXT NOT NULL DEFAULT current_timestamp,
     UNIQUE (method, model, model_version, prompt_id, temperature, run_index)
 );
@@ -190,6 +192,12 @@ CREATE TABLE IF NOT EXISTS evals (
     rationale TEXT,
     matched_keywords TEXT,
     latency_ms INTEGER,
+    prompt_tokens INTEGER,
+    completion_tokens INTEGER,
+    total_tokens INTEGER,
+    reasoning_tokens INTEGER,
+    cached_prompt_tokens INTEGER,
+    system_fingerprint TEXT,
     created_at TEXT NOT NULL DEFAULT current_timestamp,
     UNIQUE (run_id, paper_id),
     FOREIGN KEY (run_id) REFERENCES eval_runs(id) ON DELETE CASCADE,
@@ -673,3 +681,36 @@ def _migration_6_add_paper_embeddings(conn: sqlite3.Connection) -> None:
     an already-migrated database is a no-op.
     """
     conn.execute(CREATE_PAPER_EMBEDDINGS)
+
+
+@register_migration(7, "add_evals_call_provenance")
+def _migration_7_add_evals_call_provenance(conn: sqlite3.Connection) -> None:
+    """Add per-call LLM provenance columns to evals and eval_runs.
+
+    Adds to ``evals``: prompt_tokens, completion_tokens, total_tokens,
+    reasoning_tokens, cached_prompt_tokens, system_fingerprint.
+    Adds to ``eval_runs``: base_url, models_snapshot.
+
+    Idempotent: each ALTER only runs when its column is missing, so
+    re-applying migrations over an already-migrated database is a no-op.
+    Fresh databases already get these columns from the CREATE statements.
+    """
+    eval_cols = {row[1] for row in conn.execute("PRAGMA table_info(evals)").fetchall()}
+    for column, coltype in [
+        ("prompt_tokens", "INTEGER"),
+        ("completion_tokens", "INTEGER"),
+        ("total_tokens", "INTEGER"),
+        ("reasoning_tokens", "INTEGER"),
+        ("cached_prompt_tokens", "INTEGER"),
+        ("system_fingerprint", "TEXT"),
+    ]:
+        if column not in eval_cols:
+            conn.execute(f"ALTER TABLE evals ADD COLUMN {column} {coltype};")
+    run_cols = {row[1] for row in conn.execute("PRAGMA table_info(eval_runs)").fetchall()}
+    for column, coltype in [
+        ("base_url", "TEXT"),
+        ("models_snapshot", "TEXT"),
+    ]:
+        if column not in run_cols:
+            conn.execute(f"ALTER TABLE eval_runs ADD COLUMN {column} {coltype};")
+

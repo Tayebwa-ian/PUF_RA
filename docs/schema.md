@@ -193,6 +193,8 @@ Recomputed on every ground-truth ingest (see `src/eval_store.ingest_ground_truth
 | run_index | INTEGER | NOT NULL DEFAULT 1 | Repetition index |
 | config_hash | TEXT | NULLABLE | Hash of prompt + params (reproducibility) |
 | notes | TEXT | NULLABLE | Free-form notes |
+| base_url | TEXT | NULLABLE | LLM API base URL used by the run. Added by migration **v7**. |
+| models_snapshot | TEXT | NULLABLE | Raw `/v1/models` JSON captured at run start (the API exposes no model version field). Added by migration **v7**. |
 | created_at | TEXT | NOT NULL, DEFAULT current_timestamp | Timestamp |
 
 **Composite UNIQUE constraint:** `(method, model, model_version, prompt_id, temperature, run_index)` — makes re-ingest idempotent.
@@ -208,7 +210,13 @@ Recomputed on every ground-truth ingest (see `src/eval_store.ingest_ground_truth
 | confidence | REAL | NULLABLE | Model confidence 0–1 |
 | rationale | TEXT | NULLABLE | Justification |
 | matched_keywords | TEXT | NULLABLE | JSON list (baselines) |
-| latency_ms | INTEGER | NULLABLE | Latency |
+| latency_ms | INTEGER | NULLABLE | Call latency in ms, measured client-side (the API reports no server-side latency) |
+| prompt_tokens | INTEGER | NULLABLE | Prompt tokens for the LLM call (API `usage`). Added by migration **v7**. |
+| completion_tokens | INTEGER | NULLABLE | Completion tokens for the LLM call (API `usage`). Added by migration **v7**. |
+| total_tokens | INTEGER | NULLABLE | Total tokens for the LLM call (prompt + completion). Added by migration **v7**. |
+| reasoning_tokens | INTEGER | NULLABLE | Reasoning tokens (`usage.completion_tokens_details.reasoning_tokens`). Added by migration **v7**. |
+| cached_prompt_tokens | INTEGER | NULLABLE | Cached prompt tokens (`usage.prompt_tokens_details.cached_tokens`). Added by migration **v7**. |
+| system_fingerprint | TEXT | NULLABLE | Server-side fingerprint from the LLM response (e.g. `vllm-0.29.0-tp2-374bd135`). Added by migration **v7**. |
 | created_at | TEXT | NOT NULL, DEFAULT current_timestamp | Timestamp |
 
 **Composite UNIQUE constraint:** `(run_id, paper_id)` — upsert on re-ingest.
@@ -275,6 +283,8 @@ Added (with `reference_lists`) by migration **v2**.
 | 3 | `add_reference_lists_status` | `reference_lists.status` |
 | 4 | `add_relevance_class` | `papers.relevance_class`, `relevance_evals.decision` |
 | 5 | `add_analysis_runs` | `analysis_runs` |
+| 6 | `add_paper_embeddings` | `paper_embeddings` table |
+| 7 | `add_evals_call_provenance` | `evals` per-call LLM provenance columns, `eval_runs.base_url`, `eval_runs.models_snapshot` |
 
 ## Index Recommendations
 
