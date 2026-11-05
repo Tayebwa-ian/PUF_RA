@@ -100,8 +100,13 @@ measured client-side (the API reports no server-side latency).
 
 Tables (see `database_struct.sql` / `src/db_schema.py`):
 - `ground_truth` (per annotator), `ground_truth_consensus` (agreed labels + κ).
-- `eval_runs` (method/model/prompt/temp/repetition — idempotent key),
-  `evals` (per-paper 3-class decision + score).
+- `eval_runs` (method/model/prompt/temp/repetition — idempotent key;
+  LLM runs additionally store `base_url` and `models_snapshot` — set on run
+  creation, first-writer-wins),
+  `evals` (per-paper 3-class decision + score; LLM records additionally store
+  `prompt_tokens`, `completion_tokens`, `total_tokens`, `reasoning_tokens`,
+  `cached_prompt_tokens`, `system_fingerprint`, `latency_ms` — all `NULL` for
+  baseline records, which carry none of these fields).
 - `llm_judge` (optional LLM-as-judge quality scores).
 - `paper_embeddings` (paper embeddings storage: `paper_id`, `model_name`,
   `embedding_vector` [JSON array of floats], `computed_at`).

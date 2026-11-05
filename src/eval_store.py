@@ -53,7 +53,18 @@ def _run_key(
     )
 
 
-def _get_or_create_run(conn: sqlite3.Connection, key: tuple) -> int:
+def _get_or_create_run(
+    conn: sqlite3.Connection,
+    key: tuple,
+    base_url: Optional[str] = None,
+    models_snapshot: Optional[str] = None,
+) -> int:
+    """Look up or create the run for ``key``.
+
+    ``base_url`` and ``models_snapshot`` only take effect on run creation:
+    first-writer-wins, because the run key deliberately does not include
+    them, so later records for the same run never overwrite them.
+    """
     method, model, model_version, prompt_id, temperature, run_index = key
     row = conn.execute(
         """
@@ -68,13 +79,40 @@ def _get_or_create_run(conn: sqlite3.Connection, key: tuple) -> int:
     (run_id,) = conn.execute(
         """
         INSERT INTO eval_runs
-            (method, model, model_version, prompt_id, temperature, run_index)
-        VALUES (?, ?, ?, ?, ?, ?)
+            (method, model, model_version, prompt_id, temperature, run_index,
+             base_url, models_snapshot)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
         """,
-        (method, model, model_version, prompt_id, temperature, run_index),
+        (
+            method,
+            model,
+            model_version,
+            prompt_id,
+            temperature,
+            run_index,
+            base_url,
+            models_snapshot,
+        ),
     ).fetchone()
     return run_id
+
+
+def _coerce_int(value: Any) -> Optional[int]:
+    """Coerce a record token value to ``int``, or ``None`` when it is not an integer.
+
+    Accepts ``int`` and non-empty strings that parse as an integer (e.g.
+    ``"123"``); everything else (``None``, empty string, float, non-numeric
+    string) maps to ``None``.
+    """
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
+    return None
 
 
 def _upsert_eval(conn: sqlite3.Connection, run_id: int, record: dict) -> None:
@@ -88,15 +126,23 @@ def _upsert_eval(conn: sqlite3.Connection, run_id: int, record: dict) -> None:
         """
         INSERT INTO evals
             (run_id, paper_id, decision, score, confidence, rationale,
-             matched_keywords, latency_ms)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             matched_keywords, latency_ms,
+             prompt_tokens, completion_tokens, total_tokens, reasoning_tokens,
+             cached_prompt_tokens, system_fingerprint)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(run_id, paper_id) DO UPDATE SET
             decision=excluded.decision,
             score=excluded.score,
             confidence=excluded.confidence,
             rationale=excluded.rationale,
             matched_keywords=excluded.matched_keywords,
-            latency_ms=excluded.latency_ms
+            latency_ms=excluded.latency_ms,
+            prompt_tokens=excluded.prompt_tokens,
+            completion_tokens=excluded.completion_tokens,
+            total_tokens=excluded.total_tokens,
+            reasoning_tokens=excluded.reasoning_tokens,
+            cached_prompt_tokens=excluded.cached_prompt_tokens,
+            system_fingerprint=excluded.system_fingerprint
         """,
         (
             run_id,
@@ -107,6 +153,12 @@ def _upsert_eval(conn: sqlite3.Connection, run_id: int, record: dict) -> None:
             record.get("rationale"),
             matched,
             record.get("latency_ms"),
+            _coerce_int(record.get("prompt_tokens")),
+            _coerce_int(record.get("completion_tokens")),
+            _coerce_int(record.get("total_tokens")),
+            _coerce_int(record.get("reasoning_tokens")),
+            _coerce_int(record.get("cached_prompt_tokens")),
+            record.get("system_fingerprint"),
         ),
     )
 
@@ -134,7 +186,9 @@ def ingest_eval_file(conn: sqlite3.Connection, path: Path) -> dict[str, int]:
                 record.get("temperature", 0.0),
                 record.get("run", 1),
             )
-            run_id = _get_or_create_run(conn, key)
+            run_id = _get_or_create_run(
+                conn, key, record.get("base_url"), record.get("models_snapshot")
+            )
             if key not in seen_runs:
                 seen_runs.add(key)
                 n_runs += 1
@@ -491,11 +545,17 @@ def _roc_auc(y_true: list[int], y_score: list[float]) -> Optional[float]:
 # ---------------------------------------------------------------------------
 
 def list_runs(conn: sqlite3.Connection) -> list[sqlite3.Row]:
-    """Return all eval runs with their eval counts."""
+    """Return all eval runs with their eval counts.
+
+    Includes the run-provenance column ``base_url``. ``models_snapshot`` is
+    intentionally NOT selected: it is the raw ``/v1/models`` payload and can
+    be large, so the list view stays slim. Query ``eval_runs`` directly for it.
+    """
     return conn.execute(
         """
         SELECT r.id, r.method, r.model, r.model_version, r.prompt_id,
-               r.temperature, r.run_index, COUNT(e.id) AS n_evals
+               r.temperature, r.run_index, r.base_url,
+               COUNT(e.id) AS n_evals
         FROM eval_runs r
         LEFT JOIN evals e ON e.run_id = r.id
         GROUP BY r.id
@@ -539,7 +599,9 @@ def ingest_eval_records(conn: sqlite3.Connection, records: list[dict[str, Any]])
             record.get("temperature", 0.0),
             record.get("run", 1),
         )
-        run_id = _get_or_create_run(conn, key)
+        run_id = _get_or_create_run(
+            conn, key, record.get("base_url"), record.get("models_snapshot")
+        )
         if key not in seen_runs:
             seen_runs.add(key)
             n_runs += 1

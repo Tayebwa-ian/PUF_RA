@@ -136,3 +136,259 @@ def test_export_paper_sheet(tmp_path):
     text = out.read_text(encoding="utf-8")
     assert "paper_id,doi,title" in text
     assert "1,10.0/1," in text
+
+PROVENANCE_FIELDS = (
+    "prompt_tokens",
+    "completion_tokens",
+    "total_tokens",
+    "reasoning_tokens",
+    "cached_prompt_tokens",
+    "system_fingerprint",
+)
+
+
+def _llm_record(paper_id: int, **overrides) -> dict:
+    record = {
+        "eval_id": f"e-{paper_id}",
+        "paper_id": paper_id,
+        "method": "llm",
+        "model": "m",
+        "prompt_id": "P2",
+        "decision": "in-scope",
+        "score": 0.9,
+        "confidence": 0.9,
+        "rationale": "r",
+        "temperature": 0.0,
+        "run": 1,
+        "base_url": "https://api.example/v1",
+        "models_snapshot": '[{"id": "m"}]',
+        "prompt_tokens": 1234,
+        "completion_tokens": 56,
+        "total_tokens": 1290,
+        "reasoning_tokens": 12,
+        "cached_prompt_tokens": 1024,
+        "system_fingerprint": "fp-1",
+        "latency_ms": 842,
+    }
+    record.update(overrides)
+    return record
+
+
+def _evals_provenance_row(conn, run_id: int, paper_id: int) -> dict:
+    row = conn.execute(
+        """SELECT prompt_tokens, completion_tokens, total_tokens,
+                  reasoning_tokens, cached_prompt_tokens, system_fingerprint,
+                  latency_ms
+           FROM evals WHERE run_id=? AND paper_id=?""",
+        (run_id, paper_id),
+    ).fetchone()
+    return {c: row[c] for c in (*PROVENANCE_FIELDS, "latency_ms")}
+
+
+def _run_provenance_row(conn, run_id: int) -> dict:
+    row = conn.execute(
+        "SELECT base_url, models_snapshot FROM eval_runs WHERE id=?", (run_id,)
+    ).fetchone()
+    return {"base_url": row["base_url"], "models_snapshot": row["models_snapshot"]}
+
+
+def test_ingest_eval_file_persists_provenance(tmp_path):
+    db = tmp_path / "t.db"
+    with get_connection(db) as conn:
+        _seed(conn, 2)
+    jsonl = tmp_path / "evals.jsonl"
+    _write_jsonl(jsonl, [_llm_record(1), _llm_record(2, decision="out-of-scope")])
+    with get_connection(db) as conn:
+        res = eval_store.ingest_eval_file(conn, jsonl)
+        assert res == {"files": 1, "runs": 1, "evals": 2}
+        run_id = eval_store.list_runs(conn)[0]["id"]
+        for paper_id in (1, 2):
+            assert _evals_provenance_row(conn, run_id, paper_id) == {
+                "prompt_tokens": 1234,
+                "completion_tokens": 56,
+                "total_tokens": 1290,
+                "reasoning_tokens": 12,
+                "cached_prompt_tokens": 1024,
+                "system_fingerprint": "fp-1",
+                "latency_ms": 842,
+            }
+        assert _run_provenance_row(conn, run_id) == {
+            "base_url": "https://api.example/v1",
+            "models_snapshot": '[{"id": "m"}]',
+        }
+
+
+def test_ingest_reingest_updates_evals_provenance_run_first_writer_wins(tmp_path):
+    db = tmp_path / "t.db"
+    with get_connection(db) as conn:
+        _seed(conn, 2)
+    first = tmp_path / "first.jsonl"
+    second = tmp_path / "second.jsonl"
+    _write_jsonl(first, [_llm_record(1)])
+    _write_jsonl(second, [
+        _llm_record(
+            1,
+            decision="out-of-scope",
+            base_url="https://changed.example/v1",
+            models_snapshot='[{"id": "changed"}]',
+            prompt_tokens=999,
+            completion_tokens=1,
+            total_tokens=1000,
+            reasoning_tokens=None,
+            cached_prompt_tokens=None,
+            system_fingerprint="fp-2",
+            latency_ms=42,
+        )
+    ])
+    with get_connection(db) as conn:
+        eval_store.ingest_eval_file(conn, first)
+        eval_store.ingest_eval_file(conn, second)
+        run_id = eval_store.list_runs(conn)[0]["id"]
+        assert _evals_provenance_row(conn, run_id, 1) == {
+            "prompt_tokens": 999,
+            "completion_tokens": 1,
+            "total_tokens": 1000,
+            "reasoning_tokens": None,
+            "cached_prompt_tokens": None,
+            "system_fingerprint": "fp-2",
+            "latency_ms": 42,
+        }
+        assert _run_provenance_row(conn, run_id) == {
+            "base_url": "https://api.example/v1",
+            "models_snapshot": '[{"id": "m"}]',
+        }
+
+
+def test_ingest_legacy_eval_file_without_provenance_fields(tmp_path):
+    db = tmp_path / "t.db"
+    with get_connection(db) as conn:
+        _seed(conn, 2)
+    jsonl = tmp_path / "legacy.jsonl"
+    _write_jsonl(jsonl, [
+        {"eval_id": "e1", "paper_id": 1, "method": "baseline_hybrid",
+         "model": "deterministic", "prompt_id": "n/a", "decision": "in-scope",
+         "score": 0.5, "matched_keywords": ["power analysis"],
+         "temperature": 0.0, "run": 1},
+        {"eval_id": "e2", "paper_id": 2, "method": "baseline_hybrid",
+         "model": "deterministic", "prompt_id": "n/a", "decision": "out-of-scope",
+         "score": 0.1, "matched_keywords": [], "temperature": 0.0, "run": 1},
+    ])
+    with get_connection(db) as conn:
+        res = eval_store.ingest_eval_file(conn, jsonl)
+        assert res == {"files": 1, "runs": 1, "evals": 2}
+        run_id = eval_store.list_runs(conn)[0]["id"]
+        for paper_id in (1, 2):
+            assert _evals_provenance_row(conn, run_id, paper_id) == {
+                "prompt_tokens": None,
+                "completion_tokens": None,
+                "total_tokens": None,
+                "reasoning_tokens": None,
+                "cached_prompt_tokens": None,
+                "system_fingerprint": None,
+                "latency_ms": None,
+            }
+        assert _run_provenance_row(conn, run_id) == {
+            "base_url": None,
+            "models_snapshot": None,
+        }
+
+
+def test_ingest_eval_records_with_provenance_fields(tmp_path):
+    db = tmp_path / "t.db"
+    with get_connection(db) as conn:
+        _seed(conn, 1)
+        res = eval_store.ingest_eval_records(conn, [_llm_record(1)])
+        assert res == {"runs": 1, "evals": 1}
+        run_id = eval_store.list_runs(conn)[0]["id"]
+        assert _evals_provenance_row(conn, run_id, 1) == {
+            "prompt_tokens": 1234,
+            "completion_tokens": 56,
+            "total_tokens": 1290,
+            "reasoning_tokens": 12,
+            "cached_prompt_tokens": 1024,
+            "system_fingerprint": "fp-1",
+            "latency_ms": 842,
+        }
+        assert _run_provenance_row(conn, run_id) == {
+            "base_url": "https://api.example/v1",
+            "models_snapshot": '[{"id": "m"}]',
+        }
+
+
+def test_ingest_eval_records_without_provenance_fields(tmp_path):
+    db = tmp_path / "t.db"
+    with get_connection(db) as conn:
+        _seed(conn, 1)
+        res = eval_store.ingest_eval_records(conn, [
+            {"eval_id": "e1", "paper_id": 1, "method": "baseline_hybrid",
+             "model": "deterministic", "prompt_id": "n/a", "decision": "in-scope",
+             "score": 0.5, "matched_keywords": [], "temperature": 0.0, "run": 1},
+        ])
+        assert res == {"runs": 1, "evals": 1}
+        run_id = eval_store.list_runs(conn)[0]["id"]
+        for field in PROVENANCE_FIELDS:
+            assert conn.execute(
+                f"SELECT {field} AS v FROM evals WHERE run_id=? AND paper_id=1",
+                (run_id,),
+            ).fetchone()["v"] is None
+        assert _run_provenance_row(conn, run_id) == {
+            "base_url": None,
+            "models_snapshot": None,
+        }
+
+
+def test_ingest_coerces_string_token_values(tmp_path):
+    db = tmp_path / "t.db"
+    with get_connection(db) as conn:
+        _seed(conn, 2)
+    jsonl = tmp_path / "evals.jsonl"
+    _write_jsonl(jsonl, [
+        _llm_record(1, prompt_tokens="123", completion_tokens=7,
+                    total_tokens=130, reasoning_tokens=None,
+                    cached_prompt_tokens="42"),
+        _llm_record(2, prompt_tokens="garbage", completion_tokens="",
+                    total_tokens="3.5", reasoning_tokens="abc",
+                    cached_prompt_tokens=None),
+    ])
+    with get_connection(db) as conn:
+        eval_store.ingest_eval_file(conn, jsonl)
+        run_id = eval_store.list_runs(conn)[0]["id"]
+        assert _evals_provenance_row(conn, run_id, 1) == {
+            "prompt_tokens": 123,
+            "completion_tokens": 7,
+            "total_tokens": 130,
+            "reasoning_tokens": None,
+            "cached_prompt_tokens": 42,
+            "system_fingerprint": "fp-1",
+            "latency_ms": 842,
+        }
+        assert _evals_provenance_row(conn, run_id, 2) == {
+            "prompt_tokens": None,
+            "completion_tokens": None,
+            "total_tokens": None,
+            "reasoning_tokens": None,
+            "cached_prompt_tokens": None,
+            "system_fingerprint": "fp-1",
+            "latency_ms": 842,
+        }
+
+
+def test_list_runs_returns_base_url(tmp_path):
+    db = tmp_path / "t.db"
+    with get_connection(db) as conn:
+        _seed(conn, 1)
+    with get_connection(db) as conn:
+        eval_store.ingest_eval_records(conn, [_llm_record(1)])
+        runs = eval_store.list_runs(conn)
+        assert runs[0]["base_url"] == "https://api.example/v1"
+    with get_connection(db) as conn:
+        eval_store.ingest_eval_records(conn, [
+            {"eval_id": "e2", "paper_id": 1, "method": "baseline_keyword",
+             "model": "deterministic", "prompt_id": "n/a", "decision": "in-scope",
+             "score": 0.5, "temperature": 0.0, "run": 1},
+        ])
+        runs = eval_store.list_runs(conn)
+        by_method = {r["method"]: r for r in runs}
+        assert by_method["llm"]["base_url"] == "https://api.example/v1"
+        assert by_method["baseline_keyword"]["base_url"] is None
+
