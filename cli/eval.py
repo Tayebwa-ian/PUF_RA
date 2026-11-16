@@ -113,7 +113,8 @@ def main(argv: list[str] | None = None) -> int:
     screen_p.add_argument("--query-ids", type=int, nargs="*", default=None,
                           help="Paper ids to screen (default: full corpus)")
     screen_p.add_argument("--out", type=Path, required=True, help="Output JSONL path")
-    screen_p.add_argument("--prompt-id", default="P1")
+    screen_p.add_argument("--prompt-id", default="P1",
+                          help="Prompt id p1-p5 (see config/prompts.py); default P1")
     screen_p.add_argument("--model-version", default="")
     screen_p.add_argument("--temperature", type=float, default=0.0)
     screen_p.add_argument("--run", type=int, default=1)

@@ -5,7 +5,11 @@ coordinated by a single **orchestrator** and a shared **message board**.
 
 ## Orchestrator operating mode
 
-- Plan-then-approve: present an execution plan and get user sign-off before any implementation.
+- Plan-then-approve: decompose every prompt into small, independently reviewable steps; present an execution plan and get user sign-off before any implementation (see `.kilo/skill/orchestrator-policy`).
+- One step at a time: execute exactly one approved step per turn, then stop and report (what changed, verification output, next step) before proceeding.
+- Tests accompany features: every step that adds functionality or behavior adds the corresponding tests in the same step.
+- Tester gates every code change: any step that edits `src/`, `cli/`, or `tests/` is followed by a `tester` run; a step is not done until the suite is green.
+- Explicit engineering standards: follow existing structure, no God objects, no redundant code, no dead code, small reviewable diffs (see the policy skill §5).
 - Direct Q&A: answer project/architecture questions without spawning subagents (see `.kilo/skill/orchestrator-policy`).
 
 
@@ -37,8 +41,8 @@ evaluates is itself the object of study.
   report inter-rater agreement (Cohen's / Fleiss' κ).
 - **Baseline:** deterministic `src/relevance.py` (keyword + BM25); its decision
   threshold is derived from ground truth (max-F1 / Youden), not a fixed `0.15`.
-- **Methods compared:** baseline + an **embedding baseline (Uni Passau octen-embedding-8b API)** + **9 LLM
-  configs (3 prompts × 3 LLMs)**. LLMs are **configurable** via
+- **Methods compared:** baseline + an **embedding baseline (Uni Passau octen-embedding-8b API)** + **15 LLM
+  configurations (5 prompts × 3 LLMs)**. LLMs are **configurable** via
   `config/eval_models.json` (open-source likely, others not ruled out); never
   hard-code a model. The embedding baseline uses the Uni Passau-hosted `octen-embedding-8b` model via an OpenAI-compatible API endpoint (`https://llms.innkube.fim.uni-passau.de/v1/embeddings`), with embeddings stored in the `paper_embeddings` table to avoid recomputation.
 - **Outputs:** structured **JSONL** (`data/evals/*.jsonl`) with a fixed schema

@@ -16,7 +16,12 @@
       "api_key_env": "LLM_API_KEY"
     }
   ],
-  "prompts": ["P1", "P2", "P3"],
-  "prompts_dir": "config/prompts",
-  "note": "The 3 models of the 3x3 evaluation grid (Uni Passau FAITH endpoint). Env vars carry the secrets (base URL and API key); they are never stored in this file."
+  "prompts": [
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5"
+  ],
+  "note": "The 3 models of the 15-configuration (5 prompts x 3 LLMs) evaluation grid (Uni Passau FAITH endpoint). Env vars carry the secrets (base URL and API key); they are never stored in this file."
 }

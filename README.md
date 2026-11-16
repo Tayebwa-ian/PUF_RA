@@ -32,9 +32,8 @@ puf import bibtex cititations_data/query2/*.bib --query-ids 2 --source IEEE
 puf relevance evaluate
 
 # Run LLM screening (requires API key)
-puf eval screen --prompt config/prompts/p2_rubric.txt --model "$MODEL" \
-  --api-key "$API_KEY" --base-url "$BASE_URL" --query-ids 3 4 \
-  --out data/evals/llm_p2_${MODEL}.jsonl --prompt-id P2
+puf eval screen --model qwen38-27b --prompt-id P2 \
+  --out data/evals/llm_p2_qwen38-27b_run1.jsonl
 
 # ---- Evaluation study (see docs/evaluation.md) ----
 puf eval export-papers data/ground_truth/ground_truth_template.csv
@@ -42,9 +41,8 @@ puf eval groundtruth data/ground_truth/ground_truth.csv
 puf eval baseline --method hybrid --out data/evals/baseline_hybrid.jsonl
 puf eval baseline --method embedding --out data/evals/embedding.jsonl
 puf eval ingest data/evals/*.jsonl
-puf eval screen --prompt config/prompts/p2_rubric.txt --model "$MODEL" \
-  --api-key "$API_KEY" --base-url "$BASE_URL" --query-ids 3 4 \
-  --out data/evals/llm_p2_${MODEL}.jsonl --prompt-id P2
+puf eval screen --model qwen38-27b --prompt-id P2 \
+  --out data/evals/llm_p2_qwen38-27b_run1.jsonl
 puf eval metrics <run_id>
 
 # Launch TUI
@@ -73,7 +71,7 @@ puf eval metrics <run_id>
 puf eval runs
 puf eval export-papers <out.csv>
 puf eval baseline --method <keyword|bm25|hybrid|embedding> --out <jsonl>
-puf eval screen --prompt <file> --model <name> --api-key <key> --base-url <url> --query-ids <ids> --out <jsonl>
+puf eval screen --prompt-id <p1-p5> --model <name> --api-key <key> --base-url <url> --query-ids <ids> --out <jsonl>
 ```
 
 ## Project Structure
@@ -103,8 +101,8 @@ PUF_RA/
 │   ├── tui.py
 │   └── eval.py              # puf eval <subcommand>
 ├── config/
-│   ├── prompts/             # p1_zero_shot.txt, p2_rubric.txt, p3_fewshot.txt
-│   └── eval_models.json     # Configurable LLM registry (3x3 grid)
+│   ├── prompts.py           # the five screening prompts (p1-p5)
+│   └── eval_models.json     # Configurable LLM registry (15 LLM configs: 5 prompts × 3 LLMs)
 ├── data/
 │   ├── ground_truth/        # Human gold labels (you + co-annotator)
 │   └── evals/              # Eval JSONL (baselines + LLM prompts)

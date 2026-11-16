@@ -188,7 +188,7 @@ Recomputed on every ground-truth ingest (see `src/eval_store.ingest_ground_truth
 | method | TEXT | NOT NULL | 'baseline_keyword' \| 'baseline_bm25' \| 'baseline_hybrid' \| 'embedding' \| 'llm' |
 | model | TEXT | NOT NULL | Model id, or 'deterministic' |
 | model_version | TEXT | NOT NULL DEFAULT '' | Model version string |
-| prompt_id | TEXT | NOT NULL DEFAULT '' | 'P1' \| 'P2' \| 'P3' \| 'n/a' |
+| prompt_id | TEXT | NOT NULL DEFAULT '' | 'P1' \| 'P2' \| 'P3' \| 'P4' \| 'P5' \| 'n/a' |
 | temperature | REAL | NOT NULL DEFAULT 0.0 | Sampling temperature |
 | run_index | INTEGER | NOT NULL DEFAULT 1 | Repetition index |
 | config_hash | TEXT | NULLABLE | Hash of prompt + params (reproducibility) |

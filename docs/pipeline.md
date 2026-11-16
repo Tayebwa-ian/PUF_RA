@@ -171,8 +171,8 @@ See `database_struct.sql` for the canonical schema. Key tables:
 ## Configuration
 
 - Snowball parameters are **CLI flags**, not a config file (`--depth`, `--max-refs`, `--source`, `--direction`, `--delay`, `--max-api-calls`, `--harvest-only` / `--resolve-only`, `--no-alternate`); there is no `config/snowball.yaml`
-- `config/prompts/*.txt` — the three screening prompts (P1 zero-shot, P2 rubric, P3 few-shot)
-- `config/eval_models.json` — registry of the 3 LLMs used for the 3×3 evaluation grid (configurable, no hard-coded ids)
+- `config/prompts.py` — the five screening prompts (p1 zero-shot, p2 zero-shot+CoT, p3 explicit-CoT, p4 few-shot, p5 few-shot+CoT)
+- `config/eval_models.json` — registry of the 3 LLMs used for the 5×3 (15-configuration) evaluation grid (configurable, no hard-coded ids)
 - API keys are passed via CLI arguments (not stored in repo)
 
 ## Error Handling

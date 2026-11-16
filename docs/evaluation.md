@@ -15,8 +15,9 @@ attacks on PUFs. It is the study protocol; follow it *before* tuning anything.
 
 - **RQ1** — Do LLM-based screening prompts agree with the expert ground truth
   more than the deterministic baseline?
-- **RQ2** — Which prompt design (P1 zero-shot / P2 rubric / P3 few-shot) yields
-  the highest agreement?
+- **RQ2** — Which prompt design (zero-shot / zero-shot+CoT / explicit-CoT /
+  few-shot / few-shot+CoT) yields the best precision-recall trade-off at the
+  lowest cost?
 - **RQ3** — Which LLM (3 models, configurable) is most reliable?
 - **RQ4** — Does an embedding baseline help where keyword/BM25 fails
   (e.g. paraphrase, hybrid cases)?
@@ -27,7 +28,7 @@ attacks on PUFs. It is the study protocol; follow it *before* tuning anything.
 
 **Methods compared (factorial) — all emit the same 3-class labels.**
 Every method (the deterministic keyword/BM25/hybrid baseline, the embedding
-baseline using the Uni Passau octen-embedding-8b API, and the 9 LLM
+baseline using the Uni Passau octen-embedding-8b API, and the 15 LLM
 configurations) assigns each paper one of the three classes `in-scope` /
 `out-of-scope` / `hybrid`, so metrics are directly comparable. **Hybrid rule:**
 a paper that combines a *physical* side-channel measurement *with* ML/modeling
@@ -35,7 +36,7 @@ a paper that combines a *physical* side-channel measurement *with* ML/modeling
 ML/modeling CRP attack stays `out-of-scope`, and a pure physical attack is
 `in-scope`.
 
-- Deterministic baseline: `keyword`, `bm25`, `hybrid` (`src/relevance.py`). **Thresholds are auto-generated and applied** once `ground_truth_consensus` is populated: `evaluate_corpus`, `puf relevance baseline` and `puf eval baseline --method embedding` derive the per-method cut-off (max-F1 / Youden) via `src.relevance.derive_threshold(conn, method, criterion="f1"|"youden")` automatically and use it, falling back to the configurable `0.15` default (`0.3` for embedding) only when no consensus labels exist (inspect with `puf relevance derive-threshold --method all`). The 9 LLM configurations are **threshold-free** — they return the 3-class decision directly from the prompt. Baseline decisions are written into `evals` via `eval_store`.
+- Deterministic baseline: `keyword`, `bm25`, `hybrid` (`src/relevance.py`). **Thresholds are auto-generated and applied** once `ground_truth_consensus` is populated: `evaluate_corpus`, `puf relevance baseline` and `puf eval baseline --method embedding` derive the per-method cut-off (max-F1 / Youden) via `src.relevance.derive_threshold(conn, method, criterion="f1"|"youden")` automatically and use it, falling back to the configurable `0.15` default (`0.3` for embedding) only when no consensus labels exist (inspect with `puf relevance derive-threshold --method all`). The 15 LLM configurations are **threshold-free** — they return the 3-class decision directly from the prompt. Baseline decisions are written into `evals` via `eval_store`.
 - **Embedding baseline — first-class method.** Uses the Uni Passau-hosted
   `octen-embedding-8b` model via the OpenAI-compatible API endpoint
   `https://llms.innkube.fim.uni-passau.de/v1/embeddings`. `puf eval baseline --method embedding` runs it, emits 3-class decisions, and
@@ -43,7 +44,7 @@ ML/modeling CRP attack stays `out-of-scope`, and a pure physical attack is
   `octen-embedding-8b`). It is a
   required comparison point.
 - **Uni Passau octen-embedding-8b API approach — primary method for paper embeddings storage.** Uses a hosted embedding API from Uni Passau to avoid local `sentence-transformers`, `torch`, or `loky` multiprocessing issues in Python 3.14. The API endpoint is `https://llms.innkube.fim.uni-passau.de/v1/embeddings` with model `octen-embedding-8b`. Embeddings are stored in the `paper_embeddings` table to avoid recomputation during threshold setting and classification. See `src/embeddings.py` for `get_or_compute_embedding`.
-- **9 LLM configurations = 3 prompts (P1/P2/P3) × 3 LLMs**, configured in
+- **15 LLM configurations = 5 prompts (P1-P5) × 3 LLMs**, configured in
   `config/eval_models.json` (no hard-coded model ids in source).
 
 **Ground truth (human task — you + one co-annotator):**
@@ -54,13 +55,15 @@ ML/modeling CRP attack stays `out-of-scope`, and a pure physical attack is
 
 ## 3. Prompts (best-practice design)
 
-All LLM prompts are stored in `config/prompts.py` as string constants with XML tags for sections. The three prompt templates are:
+All LLM prompts are stored in `config/prompts.py` as string constants with XML tags for sections. The five prompt templates are:
 
 - **P1 — zero-shot (`P1_ZERO_SHOT_PROMPT`)**: minimal, just the label definitions + JSON schema.
-- **P2 — rubric (`P2_RUBRIC_PROMPT`)**: precise definition of physical attacks, explicit *ML out of scope* rule, decision rules, JSON schema; the critical rule repeated at the end.
-- **P3 — few-shot + CoT (`P3_FEWSHOT_PROMPT`)**: 3 worked examples (in/out/hybrid) + reasoning, targets the hard borderline cases.
+- **P2 — zero-shot + implicit CoT (`P2_ZERO_SHOT_COT_PROMPT`)**: numbered reasoning steps worked through in the model's head; JSON-only final output.
+- **P3 — explicit CoT (`P3_EXPLICIT_COT_PROMPT`)**: step-by-step reasoning in a `<thinking>` block before a single JSON object.
+- **P4 — few-shot (`P4_FEWSHOT_PROMPT`)**: 3 worked examples (in/out/hybrid) targeting the hard borderline cases; JSON-only final output.
+- **P5 — few-shot + CoT (`P5_FEWSHOT_COT_PROMPT`)**: 3 worked examples + `<thinking>` reasoning before the JSON.
 
-Prompts are accessed via the `get_prompt(prompt_id)` function in `config/prompts.py`, which returns the appropriate template string based on the prompt ID (`p1`, `p2`, or `p3`).
+Prompts are accessed via the `get_prompt(prompt_id)` function in `config/prompts.py`, which returns the appropriate template string based on the prompt ID (`p1`-`p5`).
 
 Designed per current prompt-engineering guidance (system/user split, explicit role,
 structured JSON output, few-shot only where the boundary is subtle, recency-bias
@@ -113,7 +116,7 @@ Tables (see `database_struct.sql` / `src/db_schema.py`):
 
 **Contract — `eval_runs.id` is the canonical `eval_run_id`.** It is the single
 source of truth for a run:
-- *Every* method's decisions (keyword, BM25, hybrid baseline, embedding, and all 9 LLM configs) live in `evals`, keyed by `evals.run_id = eval_runs.id`. There is one row per `(run_id, paper_id)`.
+- *Every* method's decisions (keyword, BM25, hybrid baseline, embedding, and all 15 LLM configs) live in `evals`, keyed by `evals.run_id = eval_runs.id`. There is one row per `(run_id, paper_id)`.
 - `relevance_evals` is **only** a raw-score detail (per-method continuous
   scores for the deterministic baselines) — it is *not* where run identity or
   the authoritative 3-class decisions live. Query `evals` + `eval_runs` for any
@@ -157,8 +160,9 @@ For each `eval_runs` row vs the consensus gold standard (`src/eval_store.compute
 
 - **Construct** — the baseline's keyword set conflates ML/modeling with physical
   attacks; this is corrected by the scope lock and the 3-class scheme.
-- **Internal** — prompt wording / order; mitigated by P2's recency restatement
-  and the bias-controlled judge.
+- **Internal** — prompt wording / order; mitigated by the critical rule being
+  repeated at the end of every prompt (recency bias) and the bias-controlled
+  judge.
 - **External** — corpus size / representativeness; mitigated by stratification
   and ≥30 papers.
 - **Conclusion** — multiple comparisons; mitigated by Holm–Bonferroni and CIs.
@@ -179,7 +183,7 @@ puf eval ingest data/evals/*.jsonl
 # 4. LLM prompts (needs API) -> JSONL -> DB
 puf eval screen --prompt-id P2 --model "$M" \
   --api-key "$KEY" --base-url "$URL" --query-ids 3 4 \
-  --out data/evals/llm_p2_${M}.jsonl --prompt-id P2
+  --out data/evals/llm_p2_${M}.jsonl
 puf eval ingest data/evals/*.jsonl
 
 # 5. Metrics

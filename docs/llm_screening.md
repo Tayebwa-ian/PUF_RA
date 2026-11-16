@@ -12,7 +12,7 @@ attack), or `hybrid` (side-channel + ML) — using an OpenAI-compatible API. It 
 
 These three classes are **shared by every method in the study** — the
 deterministic keyword/BM25/hybrid baseline, the embedding baseline (octen-embedding-8b), and the
-9 LLM configurations all emit them, so their decisions are comparable under one
+15 LLM configurations all emit them, so their decisions are comparable under one
 `eval_run_id` namespace (`evals.run_id = eval_runs.id`; see
 [`docs/evaluation.md`](evaluation.md) and [`docs/analysis.md`](analysis.md)). The
 LLM prompts are one of several screening aids under evaluation, not the only
@@ -20,13 +20,15 @@ path.
 
 ## Prompt Management
 
-All LLM prompts are stored in `config/prompts.py` as string constants with XML tags for sections. The three prompt templates are:
+All LLM prompts are stored in `config/prompts.py` as string constants with XML tags for sections. The five prompt templates are:
 
 - **`P1_ZERO_SHOT_PROMPT`**: Minimal zero-shot prompt with label definitions and JSON schema.
-- **`P2_RUBRIC_PROMPT`**: Rubric-based prompt with precise definitions, explicit "ML out of scope" rule, decision rules, and the critical rule repeated at the end.
-- **`P3_FEWSHOT_PROMPT`**: Few-shot prompt with CoT reasoning and 3 worked examples (in/out/hybrid) targeting hard borderline cases.
+- **`P2_ZERO_SHOT_COT_PROMPT`**: Zero-shot prompt with implicit chain-of-thought: the numbered reasoning steps are worked through in the model's head, and the response is JSON-only (compatible with `json_object` mode).
+- **`P3_EXPLICIT_COT_PROMPT`**: Zero-shot prompt with explicit chain-of-thought: the step-by-step reasoning is written in a `<thinking>` block before a single JSON object (requires unconstrained output).
+- **`P4_FEWSHOT_PROMPT`**: Few-shot prompt with 3 worked examples (in-scope / out-of-scope / hybrid) targeting hard borderline cases; JSON-only final output.
+- **`P5_FEWSHOT_COT_PROMPT`**: Few-shot prompt with explicit chain-of-thought: 3 worked examples plus a `<thinking>` reasoning step before the JSON.
 
-Prompts are accessed via the `get_prompt(prompt_id)` function in `config/prompts.py`, which returns the appropriate template string based on the prompt ID (`p1`, `p2`, or `p3`).
+Prompts are accessed via the `get_prompt(prompt_id)` function in `config/prompts.py`, which returns the appropriate template string based on the prompt ID (`p1`-`p5`).
 
 ## Dynamic Ingestion of Title and Abstract
 
@@ -43,11 +45,11 @@ This XML structure ensures consistent formatting and clear section demarcation f
 
 ## System Prompt Design
 
-The three prompts are designed per current best practices (see `docs/prompts.md` and
+The five prompts are designed per current best practices (see `docs/prompts.md` and
 `docs/evaluation.md`): durable rules in the system prompt, explicit role framing,
-structured JSON output with a schema, few-shot examples only where the boundary is
-subtle (P3), and the critical "ML/modeling is OUT OF SCOPE" rule repeated at the end
-(recency bias). The model must return:
+structured JSON output with a schema, few-shot examples targeting the borderline
+hybrid cases (P4/P5), and the critical "ML/modeling is OUT OF SCOPE" rule repeated
+at the end of every prompt (recency bias). The model must return:
 
 ```json
 {
@@ -120,7 +122,7 @@ rate limiting.
 ## Pilot (2026-11-05)
 
 First end-to-end pilot of the LLM path against the real endpoint, run before
-the full 9-config grid.
+the full 15-config grid.
 
 - **Scope:** 10 papers (first 10 by id) x qwen38-27b x P3 (prompt p3),
   temperature 0, run 1, concurrency 5; endpoint
@@ -138,8 +140,11 @@ the full 9-config grid.
   cross-checked JSONL vs DB field-by-field (match).
 - **Note:** the pilot verifies the pipeline and provenance, NOT label quality
   (label accuracy is evaluated in stage 8 against `ground_truth_consensus`).
-- **Throughput:** ~12.4s per 5-call batch at concurrency 5 -> full 9-config
-  grid (4,992 papers x 9 = 44,928 calls) estimated ~31h wall at concurrency 5
+- **Prompt note:** the pilot used the former few-shot+CoT prompt (then `p3`), which
+  is now `p5` — the old P3 text was moved to p5 in the 2026-11-15 prompt
+  restructure. The `p3` id now denotes the explicit-CoT prompt without examples.
+- **Throughput:** ~12.4s per 5-call batch at concurrency 5 -> full 15-config
+  grid (4,992 papers x 15 = 74,880 calls) estimated ~52h wall at concurrency 5
   (proportionally less at higher concurrency, subject to endpoint limits).
 
 ## Verification
