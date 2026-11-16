@@ -53,8 +53,12 @@ the paper.
   comments unless asked).
 - Security: no secrets/logging of keys, safe DB access, no `eval`/shell
   injection.
-- Tests: are changed behaviors covered? Suggest a test if a gap is obvious
-  (do not write it yourself).
+- Design: God objects (classes/modules with multiple concerns), redundant
+  code (duplicated abstractions or helpers), dead code (unused imports,
+  functions, flags, config keys left behind after a change).
+- Tests: is every new feature or behavior covered by a test added in the same
+  change? Missing tests for new behavior are `blocking` (do not write them
+  yourself).
 - Documentation: Check if repo wide documentation aligns with implementation
 
 ## Rules
@@ -63,3 +67,6 @@ the paper.
 - Do not edit. If you see a trivial fix, describe it; the debugger applies it.
 - Distinguish `blocking` (must fix before commit) from `non-blocking`
   (nice-to-have).
+- Minor/non-blocking findings that do not affect the goal are NOTES: post them
+  on the board, do not expect a fix round; reserve blocking/major for real
+  correctness, security, contract, or test-coverage risk.

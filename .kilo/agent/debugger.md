@@ -40,9 +40,11 @@ hybrid) and the reproducibility requirements (JSONL outputs, configurable LLMs).
 
 ## Rules
 
-- Only touch files related to the bug. Keep changes scoped.
+- Only touch files related to the bug. Keep changes scoped; smallest correct
+  change, no unrelated refactors, no dead code left behind.
+- If the root cause is a missing test, add a regression test (in `tests/`) as
+  part of the fix and name it in `Result:`.
 - Never commit. The `git-manager` handles commits after review.
 - If the bug is actually a bad test, say so in the board and let the
   orchestrator decide — do not silently rewrite tests.
-- After fixing, always note which tests now pass so the orchestrator can
-  re-verify with the `tester`.
+- After fixing, run the targeted test(s) + full `pytest -q` yourself and report the exact summary lines — that green run is the re-verification (the orchestrator accepts it without a separate tester dispatch).

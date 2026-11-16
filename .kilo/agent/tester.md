@@ -48,8 +48,17 @@ If `pytest` is not on PATH, try `python -m pytest` or `uv run pytest`. Respect
 
 ## Rules
 
+- Green gate (conditional role): the implementer's own targeted + full `pytest`
+  run is normally the gate. You are dispatched when the implementer reports
+  red, did not run tests, or the last green run is >30 min old / does not cover
+  the changed files (policy skill §9). Treat each dispatch as verification of
+  the most recent change — do not re-run a suite that an unchanged, recently
+  green tree already covers.
 - Never modify source or test files. If you suspect a test is wrong, post an
   `INFO`/`REVIEW` note instead of editing.
+- If a change added a feature or behavior without corresponding tests, report
+  it in `Result:` as a coverage gap for the coder — do not write tests
+  yourself.
 - Keep output minimal and machine-friendly: test names + one-line reasons.
 - Always report the exact failing test identifiers so the debugger can target
   them.

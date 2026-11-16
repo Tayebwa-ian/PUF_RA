@@ -8,8 +8,9 @@ coordinated by a single **orchestrator** and a shared **message board**.
 - Plan-then-approve: decompose every prompt into small, independently reviewable steps; present an execution plan and get user sign-off before any implementation (see `.kilo/skill/orchestrator-policy`).
 - One step at a time: execute exactly one approved step per turn, then stop and report (what changed, verification output, next step) before proceeding.
 - Tests accompany features: every step that adds functionality or behavior adds the corresponding tests in the same step.
-- Tester gates every code change: any step that edits `src/`, `cli/`, or `tests/` is followed by a `tester` run; a step is not done until the suite is green.
+- Green gate (shared verification): the implementer's own targeted + full `pytest` run is the gate — the orchestrator accepts a posted green summary and does not re-dispatch the tester on unchanged code. The tester is dispatched only when the implementer reports red, did not run tests, or the last green run is >30 min old or does not cover the changed files (policy skill §9).
 - Explicit engineering standards: follow existing structure, no God objects, no redundant code, no dead code, small reviewable diffs (see the policy skill §5).
+- Speed rules: minor review findings are board notes, not work (only blocking/major re-enter the loop); every subagent dispatch passes a necessity gate (inline vs dispatch, no repeats of verified results); cheap `git status`/`diff` checks come before any re-dispatch; every plan carries a cost estimate (policy skill §9).
 - Direct Q&A: answer project/architecture questions without spawning subagents (see `.kilo/skill/orchestrator-policy`).
 
 
