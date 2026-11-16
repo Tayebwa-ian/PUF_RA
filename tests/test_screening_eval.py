@@ -20,7 +20,7 @@ from types import SimpleNamespace
 import pytest
 
 screening = pytest.importorskip("src.screening")
-from config.prompts import PROMPT_RESPONSE_FORMATS, get_response_format
+from config.prompts import PROMPT_MAP, PROMPT_RESPONSE_FORMATS, get_response_format
 from src import eval_store
 from src.db import get_connection
 from src.db_schema import create_schema
@@ -284,17 +284,99 @@ def test_extract_json_thinking_draft_with_valid_decision_key_yields_final_answer
 # ---------------------------------------------------------------------------
 
 def test_get_response_format_values():
-    assert PROMPT_RESPONSE_FORMATS == {"p1": "json_object", "p2": "json_object", "p3": None}
+    assert PROMPT_RESPONSE_FORMATS == {
+        "p1": "json_object",
+        "p2": "json_object",
+        "p3": None,
+        "p4": "json_object",
+        "p5": None,
+    }
     assert get_response_format("P1") == "json_object"
     assert get_response_format("p2") == "json_object"
-    assert get_response_format("p3") is None
     assert get_response_format("P3") is None
+    assert get_response_format("p4") == "json_object"
+    assert get_response_format("P5") is None
 
 
 def test_get_response_format_unknown_id_returns_none():
     assert get_response_format("p9") is None
     assert get_response_format("") is None
     assert get_response_format("not-a-prompt") is None
+
+
+# ---------------------------------------------------------------------------
+# TASK-017 step 1: 5-prompt set
+# ---------------------------------------------------------------------------
+
+def test_prompt_map_has_exactly_five_ids():
+    assert set(PROMPT_MAP) == {"p1", "p2", "p3", "p4", "p5"}
+    for prompt_id, text in PROMPT_MAP.items():
+        assert isinstance(text, str)
+        assert text.strip()
+
+
+def test_all_prompts_reference_dynamic_paper_block():
+    for prompt_id in ("p1", "p2", "p3", "p4", "p5"):
+        text = PROMPT_MAP[prompt_id]
+        # The paper title+abstract arrive per call via the <paper> user message,
+        # never hardcoded in the system prompt.
+        assert "<paper>" in text, prompt_id
+    # Zero-shot prompts (p1, p2, p3) carry no worked examples.
+    for prompt_id in ("p1", "p2", "p3"):
+        assert "<examples>" not in PROMPT_MAP[prompt_id], prompt_id
+    # Few-shot prompts (p4, p5) each carry exactly 3 worked examples.
+    for prompt_id in ("p4", "p5"):
+        text = PROMPT_MAP[prompt_id]
+        assert text.count("<example>") == 3, prompt_id
+        assert "<examples>" in text, prompt_id
+    # The explicit-CoT prompts (p3, p5) instruct the <thinking> block.
+    for prompt_id in ("p3", "p5"):
+        assert "<thinking>" in PROMPT_MAP[prompt_id], prompt_id
+    # The JSON-only prompts (p1, p2, p4) do not ask for a <thinking> block.
+    for prompt_id in ("p1", "p2", "p4"):
+        assert "<thinking>" not in PROMPT_MAP[prompt_id], prompt_id
+
+
+def test_all_prompts_share_output_schema():
+    for prompt_id, text in PROMPT_MAP.items():
+        for field in ("decision", "relevance_score", "confidence", "techniques", "rationale"):
+            assert field in text, f"{prompt_id} missing schema field {field!r}"
+
+
+def test_all_prompts_define_three_labels():
+    for prompt_id, text in PROMPT_MAP.items():
+        for label in ("in-scope", "out-of-scope", "hybrid"):
+            assert label in text, f"{prompt_id} missing label {label!r}"
+
+
+def test_all_prompts_exclude_ml_modeling():
+    for prompt_id, text in PROMPT_MAP.items():
+        lowered = text.lower()
+        # Each prompt must call out machine-learning / modeling attacks as a
+        # form of out-of-scope paper.
+        assert "machine-learning" in lowered, f"{prompt_id} missing ML exclusion"
+        assert "modeling" in lowered, f"{prompt_id} missing modeling exclusion"
+        assert "out-of-scope" in lowered or "out of scope" in lowered, (
+            f"{prompt_id} missing out-of-scope rule"
+        )
+
+
+def test_all_prompts_contain_numbered_step_instructions():
+    for prompt_id, text in PROMPT_MAP.items():
+        # Each prompt carries explicit numbered step-by-step instructions.
+        for marker in ("1.", "2.", "3."):
+            assert marker in text, f"{prompt_id} missing numbered step {marker!r}"
+
+
+def test_p2_zero_shot_cot_reasons_internally_and_outputs_json_only():
+    # p2's distinguishing contract: reason internally, JSON-only final output,
+    # no explicit <thinking> block (that is p3/p5).
+    p2 = PROMPT_MAP["p2"]
+    lowered = p2.lower()
+    assert "reason step by step" in lowered
+    assert "in your head" in lowered
+    assert "json only" in lowered
+    assert "<thinking>" not in p2
 
 
 # ---------------------------------------------------------------------------
@@ -430,6 +512,37 @@ def test_screen_to_jsonl_p1_passes_json_object_response_format(tmp_path):
         conn.close()
     for kwargs in captured["create_calls"]:
         assert kwargs["response_format"] == {"type": "json_object"}
+
+
+def test_screen_to_jsonl_p4_passes_json_object_response_format(tmp_path):
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        out = tmp_path / "evals_p4.jsonl"
+        screening.screen_to_jsonl(conn, client, "m", "SYS", out, [1], prompt_id="P4")
+    finally:
+        conn.close()
+    for kwargs in captured["create_calls"]:
+        assert kwargs["response_format"] == {"type": "json_object"}
+
+
+def test_screen_to_jsonl_p5_calls_without_response_format(tmp_path):
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        out = tmp_path / "evals_p5.jsonl"
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out, [1], prompt_id="p5",
+        )
+        assert n == 2
+    finally:
+        conn.close()
+    for kwargs in captured["create_calls"]:
+        assert "response_format" not in kwargs
+    lines = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert {r["prompt_id"] for r in lines} == {"p5"}
 
 
 def test_screen_to_jsonl_invalid_decision_raises_after_retries(tmp_path):
