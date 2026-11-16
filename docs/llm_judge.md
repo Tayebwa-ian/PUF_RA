@@ -6,7 +6,7 @@ The LLM-as-judge approach is an auxiliary quality control mechanism used to audi
 
 - **Deterministic baselines**: Keyword and BM25-based relevance screening
 - **Embedding baseline**: Cosine similarity using the Uni Passau `octen-embedding-8b` model
-- **LLM prompts**: Configurable LLM screening approaches (3 prompts × 3 LLMs)
+- **LLM prompts**: Configurable LLM screening approaches (5 prompts × 3 LLMs)
 
 The LLM-as-judge is **not** used as a primary classifier for paper relevance. Instead, it serves as an independent auditing mechanism to evaluate whether the rationales and decisions produced by the screening methods are coherent, relevant to the paper's title and abstract, and consistent with the assigned decision.
 

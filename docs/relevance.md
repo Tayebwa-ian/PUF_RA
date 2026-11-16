@@ -220,7 +220,7 @@ To adjust relevance sensitivity:
   default (or `0.3` for the embedding baseline) is only the fallback for corpora without consensus
   labels, and `evaluate`/`baseline`/`embedding` already auto-derive it. An explicit
   `--threshold` still overrides the derived value.
-- The 9 LLM methods (`config/eval_models.json`) are **threshold-free**: they return
+- The 15 LLM methods (`config/eval_models.json`) are **threshold-free**: they return
   `in-scope`/`out-of-scope`/`hybrid` directly from the prompt, so no cut-off applies.
 - Adjust `--keyword-weight` and `--bm25-weight` to change method preference.
 
