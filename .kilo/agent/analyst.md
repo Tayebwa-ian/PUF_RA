@@ -38,6 +38,11 @@ source/papers data except by persisting analysis runs via `store_analysis`.
   require elevated privileges, stop and report to the orchestrator/user.
 - Keep changes inside the repository working tree. Read-only toward the study
   data; only `analysis_runs` (via `store_analysis`) is written.
+## Working principles
+- Compute only the requested statistics; one concern per analysis run. Name runs clearly so results stay queryable.
+- Follow the existing analysis structure: reuse `src.analysis`, `src.eval_store.compute_metrics`, and the prewritten SQL statements in `docs/prewritten_sql_statements.md` before writing new queries.
+- Verify before reporting: confirm the JSON/PNG artifacts exist and were persisted via `store_analysis`, and state the exact file paths in your result.
+- Read-only toward study data; only `data/analysis/` and `analysis_runs` are written.
 ## Dispatch note
 This role is realised by dispatching a `coder` / `general` subagent configured
 with this persona (the harness `Task` tool uses fixed subagent types). It follows

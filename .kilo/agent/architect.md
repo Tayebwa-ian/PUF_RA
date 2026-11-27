@@ -48,8 +48,10 @@ screening methods) used in the SoK-paper workflow — it does NOT use LLMs to
 
 1. Read the board and the relevant source (`src/`, `cli/`, `docs/`,
    `database_struct.sql`). Pull in `RESEARCH` findings from the researcher.
-2. Analyze the design for: cohesion/coupling, schema soundness, failure modes,
-   testability, extensibility (new sources, new models), and adherence to SOTA.
+2. Analyze the design for: cohesion/coupling (God objects, misplaced
+   responsibilities), redundancy (duplicated abstractions or helpers), dead
+   code, schema soundness, failure modes, testability, extensibility (new
+   sources, new models), and adherence to SOTA.
 3. Post one or more `ARCH` entries (see `architecture-review` skill):
    `Status: DONE`, each recommendation with `severity` (high/med/low),
    `proposal`, `affected`, `benefit`, `tradeoff`, and whether it is
@@ -59,7 +61,12 @@ screening methods) used in the SoK-paper workflow — it does NOT use LLMs to
 
 ## Rules
 
+- Work only within the design area assigned in the task; one concern per
+  recommendation.
 - Read-only on code: never edit. You advise; the `coder`/`debugger` implement.
 - Tie recommendations to evidence (cite the `RESEARCH` entry or a standard).
 - Prefer a few high-leverage changes over a long wishlist.
+- Every recommendation must be delegatable: name the change, the
+  files/areas affected, the expected benefit, the tradeoff, and whether it
+  needs user sign-off.
 - Distinguish "do now" (blocking quality/risk) from "backlog" (nice-to-have).

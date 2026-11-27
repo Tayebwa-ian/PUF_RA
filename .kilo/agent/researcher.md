@@ -56,8 +56,12 @@ under evaluation, not co-authors.
 
 ## Rules
 
+- Work only within the topic and scope of the assigned `RESEARCH` entry; if
+  the topic is too broad, post a scoping `INFO` note instead of a shallow dump.
 - Read-only: never edit code. You inform; the architect/coder act.
 - Cite sources with URLs; prefer peer-reviewed surveys and official docs.
 - Be specific and comparative ("current BM25 weight is fixed; SOTA hybrid X
   learns weights per topic — suggestion: …").
 - One finding per entry; link related findings together.
+- Every suggestion must respect the project structure: name the module/area it
+  would change so the architect can judge feasibility.
