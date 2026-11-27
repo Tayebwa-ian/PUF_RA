@@ -5,8 +5,10 @@ passthrough, <thinking> parsing, defensive usage parsing), _extract_json
 (including thinking-block drafts that must not shadow the final answer),
 get_papers (v2 junction schema, None/empty full corpus), screen_to_jsonl
 (provenance fields, models snapshot, P3 unconstrained output, retry
-exhaustion, dry-run records, atomic-write failure semantics), and the
-end-to-end screen -> JSONL -> ingest round-trip on the v2 schema.
+exhaustion, dry-run records, atomic-write failure semantics, timeout
+passthrough, crash-safety and resume: DB checkpoints, run-key done-set,
+partial out-file reuse and refusal, partial-resume note, no-op re-run),
+and the end-to-end screen -> JSONL -> ingest round-trip on the v2 schema.
 
 All LLM calls use a mocked client — no network.
 """
@@ -427,6 +429,31 @@ def test_get_papers_empty_list_returns_full_corpus():
 # screen_to_jsonl
 # ---------------------------------------------------------------------------
 
+def _valid_record(paper_id, model="m", prompt_id="P1", temperature=0.0, run=1, **overrides):
+    """One valid eval JSONL record matching the default screening args."""
+    rec = {
+        "eval_id": f"eval-{run}-{paper_id}", "paper_id": paper_id, "title": f"P{paper_id}",
+        "method": "llm", "model": model, "model_version": "", "prompt_id": prompt_id,
+        "decision": "in-scope", "score": 0.9, "confidence": 0.9,
+        "matched_keywords": ["power analysis"], "rationale": "side-channel attack",
+        "temperature": temperature, "run": run, "timestamp": "",
+        "base_url": "http://old.test/v1", "models_snapshot": "[]",
+        "prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3,
+        "reasoning_tokens": None, "cached_prompt_tokens": None,
+        "system_fingerprint": None, "latency_ms": 5,
+    }
+    rec.update(overrides)
+    return rec
+
+
+def _called_titles(captured):
+    """Set of paper titles sent to the LLM (from the user message)."""
+    titles = set()
+    for c in captured["create_calls"]:
+        titles.add(c["messages"][1]["content"].split("<title>")[1].split("</title>")[0])
+    return titles
+
+
 def _assert_record_provenance(rec, expected):
     assert rec["base_url"] == expected["base_url"]
     assert rec["models_snapshot"] == expected["models_snapshot"]
@@ -545,21 +572,26 @@ def test_screen_to_jsonl_p5_calls_without_response_format(tmp_path):
     assert {r["prompt_id"] for r in lines} == {"p5"}
 
 
-def test_screen_to_jsonl_invalid_decision_raises_after_retries(tmp_path):
+def test_screen_to_jsonl_invalid_decision_omitted_not_fatal(tmp_path, capsys):
     bad = dict(VALID_RESULT, decision="keep")
     client, captured = _fake_client(content=bad)
     conn = sqlite3.connect(":memory:")
     try:
         _seed_v2(conn, n_papers=1, n_queries=2)
         out = tmp_path / "evals_bad.jsonl"
-        with pytest.raises(RuntimeError, match="failed after 3 attempts"):
-            screening.screen_to_jsonl(
-                conn, client, "m", "SYS", out, [1], max_retries=3
-            )
+        # A paper that exhausts its retries is omitted, not fatal.
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out, [1], max_retries=3
+        )
     finally:
         conn.close()
-    # All 3 retries were consumed on the single paper.
+    # All 3 retries were consumed on the single (only) paper, which was omitted.
+    assert n == 0
     assert len(captured["create_calls"]) == 3
+    # Nothing checkpointed, the output was written empty, and a warning named the paper.
+    assert not out.read_text(encoding="utf-8").strip()
+    err = capsys.readouterr().err
+    assert "paper 1" in err and "exhausted their retries" in err
 
 
 def test_screen_to_jsonl_dry_run_null_provenance_and_no_client_calls(tmp_path):
@@ -599,45 +631,45 @@ def test_screen_to_jsonl_failure_keeps_prior_out_path_and_removes_temp(tmp_path)
     try:
         _seed_v2(conn, n_papers=2, n_queries=2)
         out = tmp_path / "evals_atomic.jsonl"
-        # Pre-existing full record from a prior run.
-        prior_record = {
-            "eval_id": "eval-0-1", "paper_id": 1, "title": "P1", "method": "llm",
-            "model": "m", "model_version": "", "prompt_id": "P1",
-            "decision": "in-scope", "score": 0.9, "confidence": 0.9,
-            "matched_keywords": ["power analysis"], "rationale": "prior run",
-            "temperature": 0.0, "run": 0, "timestamp": "",
-            "base_url": "http://old.test/v1", "models_snapshot": "[]",
-            "prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3,
-            "reasoning_tokens": None, "cached_prompt_tokens": None,
-            "system_fingerprint": None, "latency_ms": 5,
-        }
+        # Pre-existing full record from a prior run, on the SAME run key as the
+        # args (model "m" / P1 / 0.0 / run 1) so resume skips paper 1.
+        prior_record = _valid_record(1, rationale="prior run")
         out.write_text(json.dumps(prior_record) + "\n", encoding="utf-8")
 
-        # First paper succeeds; the second exhausts its retries.
+        # Paper 1 is skipped (already in the out file); paper 2 exhausts its retries.
         calls = {"n": 0}
 
         def create(**ckwargs):
             calls["n"] += 1
-            if calls["n"] == 1:
-                content = json.dumps(VALID_RESULT)
-            else:
+            if "<title>P2</title>" in ckwargs["messages"][1]["content"]:
                 content = json.dumps(dict(VALID_RESULT, decision="keep"))
+            else:
+                content = json.dumps(VALID_RESULT)
             return _fake_response(content, _fake_usage())
+
+        captured: dict = {"create_calls": []}
+
+        def create_wrap(**ckwargs):
+            captured["create_calls"].append(dict(ckwargs))
+            return create(**ckwargs)
 
         client = SimpleNamespace(
             base_url="http://fake.test/v1",
-            chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create_wrap)),
             models=SimpleNamespace(list=lambda: SimpleNamespace(data=[])),
         )
-        with pytest.raises(RuntimeError, match="failed after 2 attempts"):
-            screening.screen_to_jsonl(
-                conn, client, "m", "SYS", out, [1], max_retries=2
-            )
+        # Paper 1 is skipped (in the prior out file); paper 2 fails its 2 attempts
+        # and is omitted, but the run completes and writes the kept paper.
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out, [1], max_retries=2
+        )
     finally:
         conn.close()
-    # 1 successful call for paper 1 + 2 failed attempts for paper 2.
-    assert calls["n"] == 3
-    # out_path retains exactly the prior record - not truncated, not extended.
+    assert n == 1
+    # Paper 1 was skipped (in the prior out file); paper 2 failed its 2 attempts.
+    assert calls["n"] == 2
+    assert _called_titles(captured) == {"P2"}
+    # out_path holds exactly the prior (kept) record; the failed paper 2 is omitted.
     lines = out.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1
     assert json.loads(lines[0]) == prior_record
@@ -850,20 +882,14 @@ def test_screen_to_jsonl_concurrency_failure_keeps_prior_out_path_and_removes_te
     try:
         _seed_v2(conn, n_papers=3, n_queries=2)
         out = tmp_path / "evals_atomic_concurrent.jsonl"
-        prior_record = {
-            "eval_id": "eval-0-1", "paper_id": 1, "title": "P1", "method": "llm",
-            "model": "m", "model_version": "", "prompt_id": "P1",
-            "decision": "in-scope", "score": 0.9, "confidence": 0.9,
-            "matched_keywords": ["power analysis"], "rationale": "prior run",
-            "temperature": 0.0, "run": 0, "timestamp": "",
-            "base_url": "http://old.test/v1", "models_snapshot": "[]",
-            "prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3,
-            "reasoning_tokens": None, "cached_prompt_tokens": None,
-            "system_fingerprint": None, "latency_ms": 5,
-        }
+        # Prior record on the SAME run key as the args, so resume skips paper 1.
+        prior_record = _valid_record(1, rationale="prior run")
         out.write_text(json.dumps(prior_record) + "\n", encoding="utf-8")
 
+        captured: dict = {"create_calls": []}
+
         def create(**ckwargs):
+            captured["create_calls"].append(dict(ckwargs))
             if "<title>P2</title>" in ckwargs["messages"][1]["content"]:
                 raise RuntimeError("paper 2 always fails")
             return _fake_response(json.dumps(VALID_RESULT), _fake_usage())
@@ -873,16 +899,19 @@ def test_screen_to_jsonl_concurrency_failure_keeps_prior_out_path_and_removes_te
             chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
             models=SimpleNamespace(list=lambda: SimpleNamespace(data=[])),
         )
-        with pytest.raises(RuntimeError, match="Paper 2 failed after 2 attempts"):
-            screening.screen_to_jsonl(
-                conn, client, "m", "SYS", out, [1], max_retries=2, concurrency=4
-            )
+        # Paper 2 exhausts its retries and is omitted, but the run completes:
+        # paper 1 (kept) and paper 3 (new) are written, paper 2 is not.
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out, [1], max_retries=2, concurrency=4
+        )
     finally:
         conn.close()
-    # out_path retains exactly the prior record - not truncated, not extended.
-    lines = out.read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 1
-    assert json.loads(lines[0]) == prior_record
+    assert n == 2
+    # Paper 1 was skipped (in the prior out file); paper 3 succeeded and paper 2 failed.
+    assert _called_titles(captured) == {"P2", "P3"}
+    lines = _read_out_lines(out)
+    assert [r["paper_id"] for r in lines] == [1, 3]
+    assert json.loads(out.read_text(encoding="utf-8").splitlines()[0]) == prior_record
     # The temp file was cleaned up: only out_path remains in the directory.
     assert [p.name for p in tmp_path.iterdir()] == [out.name]
 
@@ -917,3 +946,220 @@ def test_screen_to_jsonl_retry_backoff_sleeps_then_succeeds(tmp_path, monkeypatc
     lines = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
     assert lines[0]["paper_id"] == 1
     assert lines[0]["decision"] == "in-scope"
+
+# ---------------------------------------------------------------------------
+# TASK-019: crash safety & resume (DB checkpoints + out-file reuse)
+# ---------------------------------------------------------------------------
+
+def _db_paper_ids(conn, model="m", prompt_id="P1", temperature=0.0, run=1):
+    """Paper ids checkpointed in the DB for the given LLM run key."""
+    row = conn.execute(
+        "SELECT id FROM eval_runs WHERE method=? AND model=? AND model_version=? "
+        "AND prompt_id=? AND temperature=? AND run_index=?",
+        ("llm", model, "", prompt_id, float(temperature), int(run)),
+    ).fetchone()
+    if row is None:
+        return set()
+    return {r[0] for r in conn.execute(
+        "SELECT paper_id FROM evals WHERE run_id=?", (row[0],)
+    )}
+
+
+def _read_out_lines(out):
+    return [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def test_screen_to_jsonl_resumes_from_db(tmp_path):
+    # 3 of 5 papers already checkpointed for this exact run key; the DB is the
+    # resume source of truth (no out file involved).
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=5, n_queries=2)
+        eval_store.ingest_eval_records(
+            conn, [_valid_record(pid) for pid in (1, 2, 3)]
+        )
+        client, captured = _fake_client()
+        out = tmp_path / "resume.jsonl"
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out,
+            prompt_id="P1", temperature=0.0, run=1,
+        )
+        assert n == 5
+        # Exactly the 2 missing papers hit the API.
+        assert len(captured["create_calls"]) == 2
+        assert _called_titles(captured) == {"P4", "P5"}
+        # The run ends with all 5 papers for this run key.
+        assert _db_paper_ids(conn) == {1, 2, 3, 4, 5}
+    finally:
+        conn.close()
+    lines = _read_out_lines(out)
+    assert [r["paper_id"] for r in lines] == [1, 2, 3, 4, 5]
+    assert all(r["decision"] == "in-scope" for r in lines)
+
+
+def test_screen_to_jsonl_reuses_matching_partial_file(tmp_path):
+    # No DB rows; the out file already holds 2 valid records for the SAME
+    # combination, so only the other 3 papers are screened.
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=5, n_queries=2)
+        out = tmp_path / "partial.jsonl"
+        out.write_text(
+            json.dumps(_valid_record(1)) + "\n" + json.dumps(_valid_record(2)) + "\n",
+            encoding="utf-8",
+        )
+        client, captured = _fake_client()
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out,
+            prompt_id="P1", temperature=0.0, run=1,
+        )
+        assert n == 5
+        # Only the 3 papers not already in the file were sent to the LLM.
+        assert len(captured["create_calls"]) == 3
+        assert _called_titles(captured) == {"P3", "P4", "P5"}
+        # The DB now holds exactly the 3 newly screened papers.
+        assert _db_paper_ids(conn) == {3, 4, 5}
+    finally:
+        conn.close()
+    lines = _read_out_lines(out)
+    # Complete, id-ordered union of the kept records and the new checkpoints.
+    assert [r["paper_id"] for r in lines] == [1, 2, 3, 4, 5]
+    assert all(r["decision"] == "in-scope" for r in lines)
+
+
+def test_screen_to_jsonl_file_combination_mismatch_raises(tmp_path):
+    # The out file holds records for a DIFFERENT model -> refused, file kept.
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=3, n_queries=2)
+        out = tmp_path / "mismatch.jsonl"
+        foreign = _valid_record(1, model="other-model")
+        out.write_text(json.dumps(foreign) + "\n", encoding="utf-8")
+        before = out.read_bytes()
+        client, captured = _fake_client()
+        with pytest.raises(ValueError, match="model"):
+            screening.screen_to_jsonl(
+                conn, client, "m", "SYS", out,
+                prompt_id="P1", temperature=0.0, run=1,
+            )
+    finally:
+        conn.close()
+    # No API calls were made and the file was left untouched.
+    assert captured["create_calls"] == []
+    assert out.read_bytes() == before
+
+
+def test_screen_to_jsonl_midrun_failure_checkpointed_then_resume(tmp_path, monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    state = {"fail_p3": True}
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=3, n_queries=2)
+        out = tmp_path / "crash.jsonl"
+        assert not out.exists()
+
+        captured = {"create_calls": []}
+
+        def create(**ckwargs):
+            captured["create_calls"].append(dict(ckwargs))
+            if state["fail_p3"] and "<title>P3</title>" in ckwargs["messages"][1]["content"]:
+                raise RuntimeError("paper 3 always fails")
+            return _fake_response(json.dumps(VALID_RESULT), _fake_usage())
+
+        client = SimpleNamespace(
+            base_url="http://fake.test/v1",
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
+            models=SimpleNamespace(list=lambda: SimpleNamespace(data=[])),
+        )
+        kwargs = dict(prompt_id="P1", temperature=0.0, run=1, concurrency=1)
+        # Run 1: papers 1, 2 checkpoint; paper 3 exhausts its retries and is
+        # omitted (NOT fatal). The run completes with the two good papers.
+        n1 = screening.screen_to_jsonl(conn, client, "m", "SYS", out, **kwargs)
+        assert n1 == 2
+        # Exactly papers 1 and 2 are in the DB; the out file holds them (3 omitted).
+        assert _db_paper_ids(conn) == {1, 2}
+        assert [r["paper_id"] for r in _read_out_lines(out)] == [1, 2]
+        assert len(captured["create_calls"]) == 5  # 1+1 for p1,p2 and 3 for p3
+
+        # Run 2 (same args): papers 1, 2 are skipped (already recorded); only
+        # paper 3 is screened and it now succeeds.
+        captured["create_calls"].clear()
+        state["fail_p3"] = False
+        n = screening.screen_to_jsonl(conn, client, "m", "SYS", out, **kwargs)
+        assert n == 3
+        assert _called_titles(captured) == {"P3"}
+        assert len(captured["create_calls"]) == 1
+        assert _db_paper_ids(conn) == {1, 2, 3}
+    finally:
+        conn.close()
+    lines = _read_out_lines(out)
+    assert [r["paper_id"] for r in lines] == [1, 2, 3]
+    assert all(r["decision"] == "in-scope" for r in lines)
+
+
+def test_screen_to_jsonl_all_done_noop(tmp_path):
+    # All 5 papers already recorded for the run key -> no API calls, file untouched.
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=5, n_queries=2)
+        eval_store.ingest_eval_records(
+            conn, [_valid_record(pid) for pid in (1, 2, 3, 4, 5)]
+        )
+        client, captured = _fake_client()
+        out = tmp_path / "noop.jsonl"
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out,
+            prompt_id="P1", temperature=0.0, run=1,
+        )
+        # Selection size is returned to signal a no-op resume.
+        assert n == 5
+    finally:
+        conn.close()
+    # No chat completions, no models snapshot, and the out file was never created.
+    assert captured["create_calls"] == []
+    assert captured["models_list_calls"] == 0
+    assert not out.exists()
+
+
+def test_screen_to_jsonl_passes_custom_timeout(tmp_path):
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=1, n_queries=2)
+        out = tmp_path / "timeout.jsonl"
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out, [1], timeout=300.0,
+        )
+        assert n == 1
+    finally:
+        conn.close()
+    # The single LLM call carried the caller's timeout, not a hard-coded value.
+    assert len(captured["create_calls"]) == 1
+    assert captured["create_calls"][0]["timeout"] == 300.0
+
+
+def test_screen_to_jsonl_partial_resume_prints_note(tmp_path, capsys):
+    # Paper 1 already recorded for this run key; paper 2 still pending -> the
+    # partial resume must be visible, and only paper 2 hits the API.
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        eval_store.ingest_eval_records(conn, [_valid_record(1)])
+        client, captured = _fake_client()
+        out = tmp_path / "partial_note.jsonl"
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out,
+            prompt_id="P1", temperature=0.0, run=1,
+        )
+        assert n == 2
+    finally:
+        conn.close()
+    printed = capsys.readouterr().out
+    resume_lines = [line for line in printed.splitlines() if "Resuming" in line]
+    assert resume_lines == [
+        "Resuming: 1 of 2 selected papers already recorded for this run; screening 1."
+    ]
+    # Exactly the one pending paper was sent to the LLM.
+    assert len(captured["create_calls"]) == 1
+    assert _called_titles(captured) == {"P2"}
+

@@ -119,6 +119,34 @@ batches internally (continuous batching). Output order is deterministic
 (paper id) regardless of completion order. Default 5 — lower it if you see
 rate limiting.
 
+## Resume & checkpoints
+
+`puf eval screen` is crash-safe: if a run dies mid-way (API error, timeout,
+or a killed process), every already-successful call stays in the database,
+and re-running the **same** command resumes without re-screening.
+
+- **Every successful call is checkpointed to the DB immediately** — each
+  paper is written to `evals` (and its `eval_runs` row created on the first
+  checkpoint) as soon as its LLM call returns, before the next paper starts.
+  The database is the source of truth for resume, so a crash can never lose a
+  completed call.
+- **Re-running the same command resumes it.** The run key is
+  `(method, model, model_version, prompt_id, temperature, run)` — i.e. the
+  same `--model` / `--prompt-id` / `--model-version` / `--temperature` /
+  `--run`. Papers already recorded for that key are skipped with **0 API
+  calls**; only the missing ones are screened. If nothing is left to screen,
+  the run is a no-op (no API calls, the out file is left as-is) and the
+  selection size is reported.
+- **The out file is reusable or refused, never silently mixed.** A partial
+  out file that matches the current combination is read and its papers are
+  reused (skipped). An out file that belongs to a **different** combination
+  is refused with a clear `ValueError` naming the mismatched fields, and the
+  file is left untouched.
+- **The final JSONL is always the complete, id-ordered union.** On success,
+  the file is rewritten atomically as the union of the existing (kept) records
+  and the new checkpoints, sorted by paper id — so it always reflects the full
+  selection, even if the previous run crashed before writing the file.
+
 ## Pilot (2026-11-05)
 
 First end-to-end pilot of the LLM path against the real endpoint, run before

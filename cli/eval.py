@@ -124,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
                           help="screen only the first N papers (by id); default: all")
     screen_p.add_argument("--concurrency", type=int, default=5,
                           help="concurrent LLM requests (server-side continuous batching); default 5")
+    screen_p.add_argument("--timeout", type=float, default=60.0,
+                          help="per-request LLM client timeout in seconds (default 60; raise for slow endpoints under load, e.g. 300)")
 
     judge_p = sub.add_parser("judge", help="Run LLM-as-judge evaluation on an eval run")
     judge_p.add_argument("--run-id", type=int, required=True, help="Eval run id to judge")
@@ -199,6 +201,7 @@ def main(argv: list[str] | None = None) -> int:
                 model_version=args.model_version, temperature=args.temperature,
                 run=args.run, dry_run=args.dry_run,
                 limit=args.limit, concurrency=args.concurrency,
+                timeout=args.timeout,
             )
         print(f"Wrote {n} eval record(s) to {args.out}")
 
