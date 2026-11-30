@@ -406,3 +406,88 @@ def test_coerce_int_rejects_bool():
 
 def test_coerce_int_strips_whitespace_string():
     assert eval_store._coerce_int(" 123 ") == 123
+
+
+def test_compute_metrics_score_none_hybrid_is_positive(tmp_path):
+    """The score-None fallback (eval_store.py compute_metrics) must use the kept
+    mapping: a hybrid decision with no numeric score is the positive class (1.0),
+    consistent with the binary block that maps in-scope+hybrid -> include. Under
+    the old in-scope-only fallback this hybrid row would score 0.0 and the
+    kept-AUC would drop to 0.5."""
+    db = tmp_path / "t.db"
+    with get_connection(db) as conn:
+        _seed(conn, 2)
+    csv = tmp_path / "gt.csv"
+    csv.write_text(
+        "paper_id,annotator_id,label,confidence,rationale\n"
+        "1,A,hybrid,0.9,x\n2,A,out-of-scope,0.9,x\n"
+        "1,B,hybrid,0.9,x\n2,B,out-of-scope,0.9,x\n",
+        encoding="utf-8",
+    )
+    jsonl = tmp_path / "evals.jsonl"
+    _write_jsonl(jsonl, [
+        # hybrid gold, hybrid decision, NO numeric score -> kept positive (1.0)
+        {"eval_id": "e1", "paper_id": 1, "method": "llm", "model": "m",
+         "prompt_id": "P2", "decision": "hybrid", "score": None, "temperature": 0.0, "run": 1},
+        # out-of-scope gold, out-of-scope decision, NO numeric score -> negative (0.0)
+        {"eval_id": "e2", "paper_id": 2, "method": "llm", "model": "m",
+         "prompt_id": "P2", "decision": "out-of-scope", "score": None, "temperature": 0.0, "run": 1},
+    ])
+    with get_connection(db) as conn:
+        eval_store.ingest_ground_truth(conn, csv)
+        eval_store.ingest_eval_file(conn, jsonl)
+        run_id = eval_store.list_runs(conn)[0]["id"]
+        m = eval_store.compute_metrics(conn, run_id)
+    assert m["n"] == 2
+    # kept mapping: hybrid -> 1.0 (positive) ranks above out-of-scope -> 0.0
+    assert m["auc_kept"] == 1.0
+
+
+def test_compute_metrics_binary_kept_mapping(tmp_path):
+    """The binary block treats kept (in-scope + hybrid) as the positive class:
+    a hybrid decision on hybrid gold is a true include, a missed hybrid gold is
+    a false negative; 3-class outputs are unchanged."""
+    db = tmp_path / "t.db"
+    with get_connection(db) as conn:
+        _seed(conn, 4)
+    csv = tmp_path / "gt.csv"
+    csv.write_text(
+        "paper_id,annotator_id,label,confidence,rationale\n"
+        "1,A,hybrid,0.9,x\n2,A,in-scope,0.9,x\n3,A,out-of-scope,0.9,x\n"
+        "1,B,hybrid,0.9,x\n2,B,in-scope,0.9,x\n3,B,out-of-scope,0.9,x\n",
+        encoding="utf-8",
+    )
+    jsonl = tmp_path / "evals.jsonl"
+    _write_jsonl(jsonl, [
+        # hybrid gold, hybrid decision -> binary include/include (true positive;
+        # the kept mapping must count hybrid as a positive class)
+        {"eval_id": "e1", "paper_id": 1, "method": "llm", "model": "m",
+         "prompt_id": "P2", "decision": "hybrid", "score": 0.9, "temperature": 0.0, "run": 1},
+        # in-scope gold, out-of-scope decision -> binary include/exclude
+        # (false negative: a kept paper the screen missed)
+        {"eval_id": "e2", "paper_id": 2, "method": "llm", "model": "m",
+         "prompt_id": "P2", "decision": "out-of-scope", "score": 0.7, "temperature": 0.0, "run": 1},
+        # out-of-scope gold, out-of-scope decision -> binary exclude/exclude
+        {"eval_id": "e3", "paper_id": 3, "method": "llm", "model": "m",
+         "prompt_id": "P2", "decision": "out-of-scope", "score": 0.1, "temperature": 0.0, "run": 1},
+        # p4 is consensus 'disagree' and must be excluded from all metrics
+        {"eval_id": "e4", "paper_id": 4, "method": "llm", "model": "m",
+         "prompt_id": "P2", "decision": "out-of-scope", "score": 0.2, "temperature": 0.0, "run": 1},
+    ])
+    with get_connection(db) as conn:
+        eval_store.ingest_ground_truth(conn, csv)
+        eval_store.ingest_eval_file(conn, jsonl)
+        run_id = eval_store.list_runs(conn)[0]["id"]
+        m = eval_store.compute_metrics(conn, run_id)
+    assert m["n"] == 3  # p4 excluded (disagree)
+    assert "auc_kept" in m
+    assert "auc_in_scope" not in m
+    assert m["auc_kept"] == 1.0  # kept scores 0.9/0.2 above out-of-scope 0.1
+    assert m["binary_confusion"]["include"]["include"] >= 1   # hybrid/hybrid
+    assert m["binary_confusion"]["include"]["exclude"] >= 1   # missed kept paper
+    assert m["binary_confusion"]["exclude"]["include"] == 0
+    assert m["binary_confusion"]["exclude"]["exclude"] == 1
+    # 3-class block is unchanged: hybrid class is perfect (1/1)
+    assert m["per_class"]["hybrid"]["precision"] == 1.0
+    assert m["per_class"]["hybrid"]["recall"] == 1.0
+    assert m["per_class"]["hybrid"]["f1"] == 1.0

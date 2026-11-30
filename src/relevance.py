@@ -13,8 +13,11 @@ Every method emits the study's three classes (``in-scope`` / ``out-of-scope`` /
 deterministic and reproducible.
 
 The decision threshold can be derived from the human ground truth with
-:func:`derive_threshold` (max-F1 or Youden's J vs
-``ground_truth_consensus``); otherwise the configurable default (``0.15``)
+:func:`derive_threshold`. For threshold derivation the binary positive class is
+*kept* (``in-scope`` + ``hybrid`` — the papers the screen must keep), with
+``out-of-scope`` as the negative class; a kept-gold paper predicted
+out-of-scope is a *miss*. The default criterion is ``recall_beta`` (F-beta with
+beta=2, i.e. recall-primary). Otherwise the configurable default (``0.15``)
 applies.
 
 Usage:
@@ -415,23 +418,24 @@ def _scores_for_corpus(
 def derive_threshold(
     conn: sqlite3.Connection,
     method: str = "hybrid",
-    criterion: str = "f1",
+    criterion: str = "recall_beta",
     step: float = 0.01,
     keyword_weight: float = 0.4,
     bm25_weight: float = 0.6,
+    beta: float = 2.0,
+    precision_floor: Optional[float] = None,
 ) -> Optional[float]:
     """Derive the decision threshold from the human ground truth.
 
     Sweeps candidate thresholds in ``step`` increments over a grid that covers
     both the conventional ``[0, 1]`` band and the OBSERVED score range (cosine
-    similarities may be negative), and keeps the one that maximises
-    ``criterion`` against ``ground_truth_consensus``:
-
-    * **positive** — consensus label ``in-scope`` (pure physical attack, i.e.
-      the papers the screen must keep),
-    * **negative** — consensus label ``out-of-scope`` or ``hybrid`` (ML/modeling
-    or side-channel + ML, i.e. to be discarded),
-    * ``disagree`` rows are skipped (not yet adjudicated).
+    similarities may be negative), and keeps the one that optimises ``criterion``
+    against ``ground_truth_consensus``. The binary positive class is **kept**
+    (``in-scope`` + ``hybrid`` — the papers the screen must keep) and the
+    negative class is ``out-of-scope``; ``disagree`` rows are skipped (not yet
+    adjudicated). A kept-gold paper predicted out-of-scope is a *miss*. Among
+    thresholds tied at the optimum, the most selective one (largest threshold)
+    is returned.
 
     Scores come from :func:`_scores_for_corpus`, so nothing is written to the
     database.
@@ -439,11 +443,20 @@ def derive_threshold(
     Args:
         conn: SQLite connection.
         method: Scoring method ('keyword', 'bm25', 'hybrid', 'embedding').
-        criterion: ``"f1"`` (max-F1, default) or ``"youden"``
-            (max sensitivity + specificity - 1).
+        criterion: ``"recall_beta"`` (F-beta, default; recall-primary, with the
+            ``beta`` weighting), ``"f1"`` (max-F1) or ``"youden"`` (max
+            sensitivity + specificity - 1).
         step: Sweep granularity in score units (default ``0.01``).
         keyword_weight: Weight for the keyword score in hybrid mode.
         bm25_weight: Weight for the BM25 score in hybrid mode.
+        beta: F-beta weighting for the ``recall_beta`` criterion (default
+            ``2.0``, i.e. recall weighs four times precision).
+        precision_floor: Optional minimum precision for the ``recall_beta``
+            criterion. When set, only candidate thresholds with precision
+            ``>= precision_floor`` are considered and the one with maximal
+            recall among them is chosen (tie-break: higher precision). If no
+            candidate meets the floor, the max-recall candidate overall is
+            chosen instead.
 
     Returns:
         The best threshold, or ``None`` when there is no usable ground truth (no
@@ -451,12 +464,17 @@ def derive_threshold(
         caller then falls back to its configured default (``0.15``).
 
     Raises:
-        ValueError: For an unknown ``criterion`` or a ``step`` outside ``(0, 1]``.
+        ValueError: For an unknown ``criterion``, a ``step`` outside ``(0, 1]``,
+            or a ``beta`` that is ``None`` or non-positive.
     """
-    if criterion not in ("f1", "youden"):
-        raise ValueError(f"Unknown criterion: {criterion!r} (use 'f1' or 'youden')")
+    if criterion not in ("f1", "youden", "recall_beta"):
+        raise ValueError(
+            f"Unknown criterion: {criterion!r} (use 'f1', 'youden' or 'recall_beta')"
+        )
     if not 0 < step <= 1:
         raise ValueError("step must be in (0, 1]")
+    if beta is None or beta <= 0:
+        raise ValueError("beta must be > 0")
 
     try:
         consensus = conn.execute(
@@ -468,9 +486,9 @@ def derive_threshold(
     labelled: dict[int, int] = {}
     for row in consensus:
         label = row["consensus_label"]
-        if label == "in-scope":
-            labelled[int(row["paper_id"])] = 1
-        elif label in ("out-of-scope", "hybrid"):
+        if label in ("in-scope", "hybrid"):
+            labelled[int(row["paper_id"])] = 1  # kept
+        elif label == "out-of-scope":
             labelled[int(row["paper_id"])] = 0
         # 'disagree' (and anything unexpected) is skipped
     if not labelled:
@@ -504,27 +522,62 @@ def derive_threshold(
     end = max(1.0, max(observed) + 1e-3)
     n_steps = max(1, int(math.ceil((end - start) / step)))
 
+    def _criterion_value(
+        tp: int, fp: int, fn: int, tn: int
+    ) -> tuple[float, float, float]:
+        precision = tp / (tp + fp) if (tp + fp) else 0.0
+        recall = tp / (tp + fn) if (tp + fn) else 0.0
+        if criterion == "f1":
+            value = (
+                2 * precision * recall / (precision + recall)
+                if (precision + recall)
+                else 0.0
+            )
+        elif criterion == "youden":  # Youden's J = sensitivity + specificity - 1
+            value = tp / n_pos + tn / n_neg - 1.0
+        else:  # recall_beta: F-beta = (1 + beta^2) * P * R / (beta^2 * P + R)
+            value = (
+                (1 + beta ** 2) * precision * recall / (beta ** 2 * precision + recall)
+                if (beta ** 2 * precision + recall)
+                else 0.0
+            )
+        return precision, recall, value
+
     best_threshold: Optional[float] = None
     best_value = -1.0
+    floor_threshold: Optional[float] = None
+    floor_best: Optional[tuple[float, float]] = None
+    global_threshold: Optional[float] = None
+    global_best: Optional[tuple[float, float]] = None
     for i in range(n_steps + 1):
         t = round(start + i * step, 10)
         tp = sum(1 for s, y in pairs if s >= t and y == 1)
         fp = sum(1 for s, y in pairs if s >= t and y == 0)
         fn = n_pos - tp
         tn = n_neg - fp
-        if criterion == "f1":
-            precision = tp / (tp + fp) if (tp + fp) else 0.0
-            recall = tp / (tp + fn) if (tp + fn) else 0.0
-            value = (
-                2 * precision * recall / (precision + recall)
-                if (precision + recall)
-                else 0.0
-            )
-        else:  # Youden's J = sensitivity + specificity - 1
-            value = tp / n_pos + tn / n_neg - 1.0
-        if value > best_value:
+        precision, recall, value = _criterion_value(tp, fp, fn, tn)
+        # Last-wins-on-tie: the sweep is ascending and plateau values are
+        # bit-identical, so ``>=`` returns the LARGEST t in the argmax set —
+        # the most selective of the tied optimal thresholds.
+        if value >= best_value:
             best_value = value
             best_threshold = t
+        if criterion == "recall_beta" and precision_floor is not None:
+            key = (recall, precision)  # max recall, tie-break higher precision
+            # Last-wins-on-tie: on the ascending sweep, ``>=`` keeps the
+            # LARGEST t among candidates tied at the optimum key.
+            if global_best is None or key >= global_best:
+                global_best = key
+                global_threshold = t
+            if precision >= precision_floor:
+                if floor_best is None or key >= floor_best:
+                    floor_best = key
+                    floor_threshold = t
+    if criterion == "recall_beta" and precision_floor is not None:
+        if floor_threshold is not None:
+            return floor_threshold
+        # No candidate met the floor: fall back to the max-recall candidate.
+        return global_threshold
     return best_threshold
 
 
@@ -536,6 +589,8 @@ def evaluate_corpus(
     threshold: Optional[float] = None,
     store: bool = True,
     run: int = 1,
+    beta: float = 2.0,
+    precision_floor: Optional[float] = None,
 ) -> list[tuple[int, float, bool, str, dict[str, Any]]]:
     """Evaluate relevance for all papers in the database (3-class decisions).
 
@@ -552,6 +607,10 @@ def evaluate_corpus(
             ``relevance_class``) and ingest the canonical 3-class decisions into
             ``eval_runs`` / ``evals``. If False, nothing is written.
         run: Repetition index recorded as ``eval_runs.run_index``.
+        beta: F-beta weighting forwarded to :func:`derive_threshold` when the
+            threshold is auto-derived (default ``2.0``).
+        precision_floor: Optional minimum precision forwarded to
+            :func:`derive_threshold` when the threshold is auto-derived.
 
     Returns:
         List of 5-tuples ``(paper_id, score, is_relevant, relevance_class,
@@ -565,7 +624,12 @@ def evaluate_corpus(
     effective_threshold = threshold
     if effective_threshold is None:
         derived = derive_threshold(
-            conn, method=method, keyword_weight=keyword_weight, bm25_weight=bm25_weight
+            conn,
+            method=method,
+            keyword_weight=keyword_weight,
+            bm25_weight=bm25_weight,
+            beta=beta,
+            precision_floor=precision_floor,
         )
         effective_threshold = derived if derived is not None else 0.15
 
@@ -616,7 +680,7 @@ def evaluate_corpus(
     # authoritative 3-class decision lives in evals keyed by eval_runs.id
     # (the eval_run_id), exactly like the embedding baseline and LLM prompts.
     if store:
-        records = _baseline_eval_records(results, method, threshold, run)
+        records = _baseline_eval_records(results, method, effective_threshold, run)
         eval_store.ingest_eval_records(conn, records)
 
     return results

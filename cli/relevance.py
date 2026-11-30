@@ -15,7 +15,7 @@ from src.relevance import (
 )
 
 
-def main(argv: list[str] | None = None) -> int:
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="puf relevance",
         description="Evaluate paper relevance against PUF attack topic.",
@@ -30,6 +30,14 @@ def main(argv: list[str] | None = None) -> int:
     eval_parser.add_argument("--keyword-weight", type=float, default=0.4)
     eval_parser.add_argument("--bm25-weight", type=float, default=0.6)
     eval_parser.add_argument("--no-store", action="store_true", help="Do not persist results")
+    eval_parser.add_argument(
+        "--beta", type=float, default=2.0,
+        help="F-beta weighting for the auto-derived recall_beta threshold (default: 2.0)",
+    )
+    eval_parser.add_argument(
+        "--precision-floor", type=float, default=None,
+        help="Optional minimum precision for the auto-derived recall_beta threshold",
+    )
 
     # Evaluate single paper
     paper_parser = subparsers.add_parser("paper", help="Evaluate a single paper")
@@ -62,9 +70,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     baseline_parser.add_argument(
         "--criterion",
-        choices=["f1", "youden"],
-        default="f1",
-        help="Criterion optimised by --derive-threshold (default: max-F1)",
+        choices=["f1", "youden", "recall_beta"],
+        default="recall_beta",
+        help="Criterion optimised by --derive-threshold (default: recall_beta, F-beta)",
+    )
+    baseline_parser.add_argument(
+        "--beta",
+        type=float,
+        default=2.0,
+        help="F-beta weighting for the recall_beta criterion (default: 2.0)",
+    )
+    baseline_parser.add_argument(
+        "--precision-floor",
+        type=float,
+        default=None,
+        help="Optional minimum precision for the recall_beta criterion (default: none)",
     )
 
     derive_parser = subparsers.add_parser(
@@ -75,8 +95,22 @@ def main(argv: list[str] | None = None) -> int:
         help="Which deterministic baseline method(s) to derive for",
     )
     derive_parser.add_argument(
-        "--criterion", choices=["f1", "youden"], default="f1",
-        help="Criterion optimised by the sweep (default: max-F1)",
+        "--criterion",
+        choices=["f1", "youden", "recall_beta"],
+        default="recall_beta",
+        help="Criterion optimised by the sweep (default: recall_beta, F-beta)",
+    )
+    derive_parser.add_argument(
+        "--beta",
+        type=float,
+        default=2.0,
+        help="F-beta weighting for the recall_beta criterion (default: 2.0)",
+    )
+    derive_parser.add_argument(
+        "--precision-floor",
+        type=float,
+        default=None,
+        help="Optional minimum precision for the recall_beta criterion (default: none)",
     )
     derive_parser.add_argument(
         "--apply", action="store_true",
@@ -85,7 +119,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     derive_parser.add_argument("--db", default="results.db", help="SQLite database path")
 
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
 
     if args.command == "evaluate":
         with get_connection(args.db) as conn:
@@ -96,6 +134,8 @@ def main(argv: list[str] | None = None) -> int:
                 bm25_weight=args.bm25_weight,
                 threshold=args.threshold,
                 store=not args.no_store,
+                beta=args.beta,
+                precision_floor=args.precision_floor,
             )
         relevant = sum(1 for _, _, is_rel, _rel_class, _ in results if is_rel)
         print(f"Evaluated {len(results)} papers. Relevant: {relevant}, Irrelevant: {len(results) - relevant}")
@@ -126,7 +166,11 @@ def main(argv: list[str] | None = None) -> int:
         with get_connection(args.db) as conn:
             if args.derive_threshold or threshold is None:
                 derived = derive_threshold(
-                    conn, method=args.method, criterion=args.criterion
+                    conn,
+                    method=args.method,
+                    criterion=args.criterion,
+                    beta=args.beta,
+                    precision_floor=args.precision_floor,
                 )
                 if derived is not None:
                     threshold = derived
@@ -155,7 +199,11 @@ def main(argv: list[str] | None = None) -> int:
             for method in methods:
                 try:
                     thr = derive_threshold(
-                        conn, method=method, criterion=args.criterion
+                        conn,
+                        method=method,
+                        criterion=args.criterion,
+                        beta=args.beta,
+                        precision_floor=args.precision_floor,
                     )
                 except Exception as exc:
                     print(f"  {method}: unavailable ({exc})")

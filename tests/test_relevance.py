@@ -489,6 +489,182 @@ def test_evaluate_corpus_falls_back_to_default_without_ground_truth():
     assert all(details["threshold"] == 0.15 for _, _, _, _, details in results)
 
 
+def _seed_consensus_labels(conn, labels: dict[int, str]) -> None:
+    """Insert ground_truth_consensus rows keyed by paper id -> consensus label."""
+    for paper_id, label in labels.items():
+        conn.execute(
+            "INSERT INTO ground_truth_consensus "
+            "(paper_id, consensus_label, n_annotators, n_agree, method) "
+            "VALUES (?, ?, 2, 2, 'unanimous')",
+            (paper_id, label),
+        )
+    conn.commit()
+
+
+def _minimal_paper(doi: str) -> dict:
+    return {
+        "title": "Paper",
+        "authors": "A",
+        "year": 2020,
+        "abstract": "placeholder abstract for score injection",
+        "publication_title": "V",
+        "doi": doi,
+        "keywords": None,
+    }
+
+
+def test_derive_threshold_recall_beta_beta1_equals_f1():
+    """recall_beta with beta=1.0 is F1; both sweeps must pick the same threshold
+    on a dataset that exercises the kept mapping (in-scope + hybrid positives)."""
+    conn = _make_db_with_papers(SAMPLE_PAPERS + [FIBER_PAPER])
+    _seed_consensus(
+        conn,
+        {
+            "10.1/p1": "in-scope",
+            "10.1/p3": "hybrid",       # hybrid must count as kept/positive
+            "10.1/p2": "out-of-scope",
+            "10.1/fiber": "out-of-scope",
+        },
+    )
+    rb = derive_threshold(conn, method="keyword", criterion="recall_beta", beta=1.0)
+    f1 = derive_threshold(conn, method="keyword", criterion="f1")
+    assert rb is not None
+    assert f1 == rb
+
+
+def test_derive_threshold_kept_mapping_counts_hybrid_positive():
+    """A kept (hybrid) paper scoring above all out-of-scope papers must not be
+    treated as negative: a separable threshold keeps the hybrid and drops the
+    out-of-scope papers."""
+    hybrid_paper = {
+        "title": "Side-Channel Meets ML",
+        "authors": "A. Author",
+        "year": 2023,
+        "abstract": (
+            "We combine a power analysis side-channel attack with a machine "
+            "learning attack on an SRAM physical unclonable function."
+        ),
+        "publication_title": "IEEE",
+        "doi": "10.1/hybrid-high",
+        "keywords": "puf, side-channel",
+    }
+    ml_paper = {
+        "title": "ML Modelling of PUFs",
+        "authors": "B. Author",
+        "year": 2022,
+        "abstract": (
+            "We propose a machine learning attack to model the challenge "
+            "response behavior of a puf without hardware access."
+        ),
+        "publication_title": "ACM",
+        "doi": "10.1/ml-only",
+        "keywords": "ml",
+    }
+    conn = _make_db_with_papers([hybrid_paper, ml_paper, FIBER_PAPER])
+    ids = {
+        doi: conn.execute("SELECT id FROM papers WHERE doi = ?", (doi,)).fetchone()["id"]
+        for doi in ("10.1/hybrid-high", "10.1/ml-only", "10.1/fiber")
+    }
+    _seed_consensus_labels(conn, {
+        ids["10.1/hybrid-high"]: "hybrid",
+        ids["10.1/ml-only"]: "out-of-scope",
+        ids["10.1/fiber"]: "out-of-scope",
+    })
+    scores = dict(_scores_for_corpus(conn, method="keyword"))
+    # premise: the hybrid paper scores higher than both out-of-scope papers
+    assert scores[ids["10.1/hybrid-high"]] > scores[ids["10.1/ml-only"]]
+    assert scores[ids["10.1/hybrid-high"]] > scores[ids["10.1/fiber"]]
+    threshold = derive_threshold(conn, method="keyword", criterion="f1")
+    assert threshold is not None
+    # the hybrid is kept (not treated as negative): a separable cut-off exists
+    assert scores[ids["10.1/hybrid-high"]] >= threshold
+    assert scores[ids["10.1/ml-only"]] < threshold
+    assert scores[ids["10.1/fiber"]] < threshold
+
+
+def test_derive_threshold_precision_floor():
+    """precision_floor selects the max-recall candidate among those whose
+    precision meets the floor."""
+    conn = _make_db_with_papers([
+        _minimal_paper("10.1/fp1"), _minimal_paper("10.1/fp2"), _minimal_paper("10.1/fp3"),
+    ])
+    _seed_consensus_labels(conn, {1: "in-scope", 2: "hybrid", 3: "out-of-scope"})
+    with mock.patch(
+        "src.relevance._scores_for_corpus",
+        return_value=[(1, 0.9), (2, 0.5), (3, 0.7)],
+    ):
+        floored = derive_threshold(
+            conn, method="keyword", criterion="recall_beta", precision_floor=0.9
+        )
+        unrestricted = derive_threshold(
+            conn, method="keyword", criterion="recall_beta"
+        )
+    # The max-recall candidates (t <= 0.5) have precision 2/3 (< the 0.9
+    # floor); every floor-meeting candidate (t in [0.71, 0.9]) keeps exactly
+    # the 0.9-scored paper -> identical key (recall 1/2, precision 1.0). Under
+    # the most-selective tie-break the floor path returns the LARGEST t of
+    # that plateau, 0.9 (previously the plateau low 0.71 under strict >).
+    assert floored is not None
+    assert floored == 0.9           # plateau top of the precision >= 0.9 region
+    assert floored > unrestricted   # unrestricted picks the max-recall plateau top t = 0.5
+
+
+def test_derive_threshold_beta_none_raises_value_error():
+    """beta=None must raise the documented ValueError (not a TypeError): the
+    guard must check for None explicitly before the ``beta <= 0`` comparison."""
+    conn = _make_db_with_papers(SAMPLE_PAPERS)
+    with pytest.raises(ValueError):
+        derive_threshold(conn, method="keyword", beta=None)
+    with pytest.raises(ValueError):
+        derive_threshold(conn, method="keyword", criterion="recall_beta", beta=None)
+
+
+def test_derive_threshold_default_is_recall_beta():
+    """On a dataset where f1 and recall_beta disagree, the default criterion is
+    recall_beta."""
+    conn = _make_db_with_papers([
+        _minimal_paper(f"10.1/d{i}") for i in range(1, 9)
+    ])
+    _seed_consensus_labels(conn, {
+        1: "in-scope", 2: "in-scope", 3: "hybrid",
+        4: "out-of-scope", 5: "out-of-scope", 6: "out-of-scope", 7: "out-of-scope",
+    })
+    with mock.patch(
+        "src.relevance._scores_for_corpus",
+        return_value=[(1, 0.3), (2, 0.78), (3, 0.96), (4, 0.36),
+                      (5, 0.37), (6, 0.93), (7, 0.7), (8, 0.13)],
+    ):
+        default = derive_threshold(conn, method="keyword")
+        recall_beta = derive_threshold(conn, method="keyword", criterion="recall_beta")
+        f1 = derive_threshold(conn, method="keyword", criterion="f1")
+    assert recall_beta is not None and f1 is not None
+    assert recall_beta != f1        # the criteria genuinely disagree here
+    assert default == recall_beta
+    assert default != f1
+
+
+def test_evaluate_corpus_rationale_stores_effective_threshold():
+    """With threshold=None the auto-derived threshold must reach the stored
+    evals rationale (effective_threshold fix, no literal 'None')."""
+    conn = _make_db_with_papers(SAMPLE_PAPERS)
+    _seed_consensus(
+        conn,
+        {"10.1/p1": "in-scope", "10.1/p2": "out-of-scope", "10.1/p3": "in-scope"},
+    )
+    evaluate_corpus(conn, method="hybrid", threshold=None, store=True)
+    derived = derive_threshold(conn, method="hybrid")
+    assert derived is not None
+    run_id = eval_store.list_runs(conn)[0]["id"]
+    rows = conn.execute(
+        "SELECT rationale FROM evals WHERE run_id=?", (run_id,)
+    ).fetchall()
+    assert len(rows) == 3
+    for row in rows:
+        assert row["rationale"] is not None
+        assert "None" not in row["rationale"]
+        assert f"{derived}" in row["rationale"]
+
+
 def test_evaluate_corpus_explicit_threshold_overrides_derivation():
     conn = _make_db_with_papers(SAMPLE_PAPERS)
     _seed_consensus(
@@ -502,3 +678,64 @@ def test_evaluate_corpus_explicit_threshold_overrides_derivation():
     # explicit threshold must win over the derived cutoff
     results = evaluate_corpus(conn, method="keyword", threshold=0.05, store=False)
     assert all(details["threshold"] == 0.05 for _, _, _, _, details in results)
+
+
+# ---------------------------------------------------------------------------
+# Tie-break policy: most selective (largest) threshold wins among ties
+# ---------------------------------------------------------------------------
+
+
+def test_derive_threshold_most_selective_tie_break_f1():
+    """On a flat F1 plateau the LARGEST t must win (most selective), not the
+    first (lowest) grid point. One kept-positive at 0.4, one out-of-scope at
+    0.6: F1 is flat 2/3 * 1 / (2/3 + 1) = 0.6667 over t in [0, 0.4] and 0
+    above, so the old ascending strict-greater sweep returned the plateau low
+    0.0; the new last-wins-on-tie policy must return the plateau top 0.4."""
+    conn = _make_db_with_papers([_minimal_paper("10.1/t1"), _minimal_paper("10.1/t2")])
+    _seed_consensus_labels(conn, {1: "in-scope", 2: "out-of-scope"})
+    with mock.patch(
+        "src.relevance._scores_for_corpus",
+        return_value=[(1, 0.4), (2, 0.6)],
+    ):
+        derived = derive_threshold(conn, method="keyword", criterion="f1")
+    assert derived == 0.4  # plateau top, not 0.0
+
+
+def test_derive_threshold_most_selective_tie_break_recall_beta():
+    """Same plateau shape under the default recall_beta (beta=2) criterion:
+    one kept at 0.3, one out-of-scope at 0.7 -> F2 is flat over [0, 0.3], so
+    the most selective tied optimum 0.3 must be returned."""
+    conn = _make_db_with_papers([_minimal_paper("10.1/t3"), _minimal_paper("10.1/t4")])
+    _seed_consensus_labels(conn, {1: "in-scope", 2: "out-of-scope"})
+    with mock.patch(
+        "src.relevance._scores_for_corpus",
+        return_value=[(1, 0.3), (2, 0.7)],
+    ):
+        derived = derive_threshold(conn, method="keyword", criterion="recall_beta")
+    assert derived == 0.3  # plateau top, not 0.0
+
+
+def test_derive_threshold_most_selective_unique_optimum_unchanged():
+    """A genuinely UNIQUE optimum (a single-point argmax, no plateau) must be
+    unaffected by the >= tie-break: the result is the unique argmax. Kept
+    positives at 0.405 and 0.10, out-of-scope at 0.395 / 0.11 / 0.12 / 0.13.
+    The two kept papers straddle the grid point 0.4 (0.405 >= 0.4 > 0.395), so
+    F1 is 0.6667 (precision 1.0, recall 1/2) ONLY at t = 0.4 and strictly lower
+    on every other grid point — a single-point argmax. The recall_beta sweep on
+    the same data sanity-checks the recall-primary branch (max recall 1.0 over
+    [0, 0.1], most-selective top 0.1)."""
+    conn = _make_db_with_papers([
+        _minimal_paper(f"10.1/u{i}") for i in range(1, 7)
+    ])
+    _seed_consensus_labels(conn, {
+        1: "in-scope", 2: "in-scope",
+        3: "out-of-scope", 4: "out-of-scope", 5: "out-of-scope", 6: "out-of-scope",
+    })
+    with mock.patch(
+        "src.relevance._scores_for_corpus",
+        return_value=[(1, 0.405), (2, 0.1), (3, 0.395), (4, 0.11), (5, 0.12), (6, 0.13)],
+    ):
+        derived = derive_threshold(conn, method="keyword", criterion="f1")
+        recall_beta = derive_threshold(conn, method="keyword", criterion="recall_beta")
+    assert derived == 0.4        # the unique (single-point) argmax of F1
+    assert recall_beta == 0.1    # plateau top of max-recall on the same data

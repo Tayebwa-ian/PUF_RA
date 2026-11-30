@@ -759,7 +759,7 @@ def plot_confusion(
 
     This is **not** a ROC curve (it used to be misnamed ``plot_roc``):
     :func:`eval_store.compute_metrics` exposes a binary confusion matrix and the
-    aggregate ``auc_in_scope`` scalar, but not the per-threshold points a ROC
+    aggregate ``auc_kept`` scalar, but not the per-threshold points a ROC
     curve needs, so the confusion matrix is what is rendered — and the file is
     named ``<name>_confusion.png`` accordingly.
     """
@@ -800,21 +800,21 @@ def plot_confusion(
 def plot_auc_metrics(
     eval_summary: dict[str, Any], out_dir: str | Path, name: str = "eval_auc"
 ) -> str:
-    """Bar chart of AUC (in-scope) values across eval runs."""
-    runs = [r for r in eval_summary.get("runs", []) if "auc_in_scope" in r.get("metrics", {})]
+    """Bar chart of AUC (kept) values across eval runs."""
+    runs = [r for r in eval_summary.get("runs", []) if "auc_kept" in r.get("metrics", {})]
     if not runs:
         fig, ax = plt.subplots(figsize=(6, 3))
         ax.text(0.5, 0.5, "no AUC data", ha="center")
         return _save(fig, out_dir, name)
 
     labels = [f"{r['method']}:run{r['run_id']}" for r in runs]
-    auc_values = [float(r["metrics"].get("auc_in_scope", 0.0) or 0.0) for r in runs]
+    auc_values = [float(r["metrics"].get("auc_kept", 0.0) or 0.0) for r in runs]
 
     fig, ax = plt.subplots(figsize=(10, 4))
     bars = ax.bar(labels, auc_values)
     ax.set_xlabel("Method")
-    ax.set_ylabel("AUC (in-scope)")
-    ax.set_title("AUC (in-scope) across eval runs")
+    ax.set_ylabel("AUC (kept)")
+    ax.set_title("AUC (kept) across eval runs")
     ax.set_ylim(0, 1)
 
     for bar, value in zip(bars, auc_values):

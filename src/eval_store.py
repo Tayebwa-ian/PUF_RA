@@ -383,8 +383,9 @@ def compute_metrics(conn: sqlite3.Connection, run_id: int) -> dict[str, Any]:
     """Compute per-method metrics against the consensus gold standard.
 
     Returns accuracy, macro P/R/F1, Cohen's kappa vs consensus, a 3x3 confusion
-    matrix, a binary ROC-AUC treating `in-scope` as positive, and binary
-    classification metrics (include vs exclude).
+    matrix, a binary ROC-AUC and binary classification metrics. The binary block
+    treats kept (``in-scope`` + ``hybrid``) as the positive class (include)
+    versus ``out-of-scope`` (exclude); the 3-class outputs are unchanged.
     """
     consensus = {
         r["paper_id"]: r["consensus_label"]
@@ -407,8 +408,8 @@ def compute_metrics(conn: sqlite3.Connection, run_id: int) -> dict[str, Any]:
     for paper_id, decision, score in pairs:
         gold = consensus[paper_id]
         confusion[gold][decision] += 1
-        y_true_bin.append(1 if gold == "in-scope" else 0)
-        y_score_bin.append(score if score is not None else (1.0 if decision == "in-scope" else 0.0))
+        y_true_bin.append(1 if gold in ("in-scope", "hybrid") else 0)
+        y_score_bin.append(score if score is not None else (1.0 if decision in ("in-scope", "hybrid") else 0.0))
 
     total = len(pairs)
     correct = sum(1 for p, d, _ in pairs if consensus[p] == d)
@@ -446,8 +447,8 @@ def compute_metrics(conn: sqlite3.Connection, run_id: int) -> dict[str, Any]:
     
     for paper_id, decision, score in pairs:
         gold = consensus[paper_id]
-        gold_is_include = (gold == "in-scope")
-        pred_is_include = (decision == "in-scope")
+        gold_is_include = gold in ("in-scope", "hybrid")
+        pred_is_include = decision in ("in-scope", "hybrid")
         
         if gold_is_include:
             if pred_is_include:
@@ -474,8 +475,8 @@ def compute_metrics(conn: sqlite3.Connection, run_id: int) -> dict[str, Any]:
     
     binary_pairs = []
     for p, d, _ in pairs:
-        gold_bin = "include" if consensus[p] == "in-scope" else "exclude"
-        pred_bin = "include" if d == "in-scope" else "exclude"
+        gold_bin = "include" if consensus[p] in ("in-scope", "hybrid") else "exclude"
+        pred_bin = "include" if d in ("in-scope", "hybrid") else "exclude"
         binary_pairs.append((gold_bin, pred_bin))
     
     binary_kappa = _cohen_kappa_binary(binary_pairs)
@@ -489,7 +490,7 @@ def compute_metrics(conn: sqlite3.Connection, run_id: int) -> dict[str, Any]:
         "macro_f1": macro_f1,
         "per_class": per_class,
         "kappa": kappa,
-        "auc_in_scope": auc,
+        "auc_kept": auc,
         "confusion": confusion,
         "binary_confusion": binary_confusion,
         "binary_accuracy": binary_accuracy,

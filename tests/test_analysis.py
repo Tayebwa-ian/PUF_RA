@@ -201,7 +201,7 @@ def test_evaluation_summary_returns_metrics_when_seeded(db_path):
     # absent 'hybrid' class contributes F1=0 and the macro is 2/3.
     assert abs(m["macro_f1"] - 2 / 3) < 1e-9
     assert m["kappa"] == 1.0
-    assert m["auc_in_scope"] == 1.0
+    assert m["auc_kept"] == 1.0
     assert "confusion" in m
 
 

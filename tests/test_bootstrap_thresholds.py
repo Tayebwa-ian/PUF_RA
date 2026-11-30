@@ -1,6 +1,7 @@
 """Tests for the bootstrap_thresholds module."""
 
 import sqlite3
+from unittest import mock
 
 from src.db_schema import create_schema
 from src.bootstrap_thresholds import bootstrap_threshold_stability, _compute_per_class_metrics_bootstrap
@@ -161,6 +162,7 @@ def test_compute_per_class_metrics_bootstrap():
         conn, method="keyword", 
         threshold_f1_distribution=f1_distribution, 
         threshold_youden_distribution=youden_distribution, 
+        threshold_recall_beta_distribution=[0.3],
         step=0.01
     )
     
@@ -181,6 +183,7 @@ def test_compute_per_class_metrics_bootstrap_empty_distributions():
         conn, method="keyword", 
         threshold_f1_distribution=[], 
         threshold_youden_distribution=[], 
+        threshold_recall_beta_distribution=[],
         step=0.01
     )
     
@@ -191,3 +194,69 @@ def test_compute_per_class_metrics_bootstrap_empty_distributions():
     # Check that metrics are None when distributions are empty
     assert result["f1_threshold_metrics"] is None
     assert result["youden_threshold_metrics"] is None
+
+
+def test_bootstrap_recall_beta_distribution():
+    """bootstrap_threshold_stability(criterion="recall_beta") returns the
+    recall_beta threshold distribution + 95% CI; f1/youden still present."""
+    conn = _make_db_with_consensus()
+
+    result = bootstrap_threshold_stability(
+        conn, method="keyword", criterion="recall_beta", n_bootstraps=10, step=0.01
+    )
+
+    # recall_beta distribution is non-empty with a 2-tuple 95% CI
+    assert result["threshold_recall_beta_distribution"]
+    ci = result["recall_beta_threshold_ci_95"]
+    assert isinstance(ci, tuple) and len(ci) == 2
+    # f1/youden distributions are still present
+    assert "threshold_f1_distribution" in result
+    assert "threshold_youden_distribution" in result
+    assert "f1_threshold_ci_95" in result
+    assert "youden_threshold_ci_95" in result
+
+
+def test_bootstrap_most_selective_on_plateau():
+    """Under the most-selective tie-break, every bootstrap sample whose kept
+    positive (0.3) and out-of-scope (0.7) both survive resampling derives the
+    plateau TOP 0.3 for recall_beta, never the plateau low 0.0 that the old
+    ascending strict-greater sweep returned."""
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    create_schema(conn)
+    for i, doi in enumerate(("10.1/bp1", "10.1/bp2"), start=1):
+        conn.execute(
+            """
+            INSERT INTO papers (title, authors, year, abstract, publication_title, doi, keywords)
+            VALUES (:title, :authors, :year, :abstract, :publication_title, :doi, :keywords)
+            """,
+            {
+                "title": "Paper",
+                "authors": "A",
+                "year": 2020,
+                "abstract": "placeholder abstract for score injection",
+                "publication_title": "V",
+                "doi": doi,
+                "keywords": None,
+            },
+        )
+    for pid, label in ((1, "in-scope"), (2, "out-of-scope")):
+        conn.execute(
+            "INSERT INTO ground_truth_consensus "
+            "(paper_id, consensus_label, n_annotators, n_agree, method) "
+            "VALUES (?, ?, 2, 2, 'unanimous')",
+            (pid, label),
+        )
+    conn.commit()
+
+    with mock.patch(
+        "src.bootstrap_thresholds._scores_for_corpus",
+        return_value=[(1, 0.3), (2, 0.7)],
+    ):
+        result = bootstrap_threshold_stability(
+            conn, method="keyword", criterion="recall_beta", n_bootstraps=200
+        )
+
+    distribution = result["threshold_recall_beta_distribution"]
+    assert distribution  # samples containing both classes did run
+    assert set(distribution) == {0.3}
