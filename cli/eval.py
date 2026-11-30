@@ -23,6 +23,7 @@ from src.db import get_connection
 from src import eval_store
 from src import baselines
 from src import llm_judge
+from src.relevance import derive_threshold
 
 #: config/eval_models.json — the single source of truth for the evaluation
 #: grid models and the env vars carrying their endpoint (base URL, API key).
@@ -70,7 +71,7 @@ def resolve_model_endpoint(
     return base_url, api_key
 
 
-def main(argv: list[str] | None = None) -> int:
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="puf eval",
         description="Evaluation harness for the PUF screening study.",
@@ -99,8 +100,37 @@ def main(argv: list[str] | None = None) -> int:
     base_p = sub.add_parser("baseline", help="Export a baseline as eval JSONL")
     base_p.add_argument("--method", choices=["keyword", "bm25", "hybrid", "embedding"], required=True)
     base_p.add_argument("--out", type=Path, required=True, help="Output JSONL path")
-    base_p.add_argument("--threshold", type=float, default=0.15)
+    base_p.add_argument("--threshold", type=float, default=None,
+                        help="Relevance threshold (default 0.15); an explicit value wins over --derive-threshold")
     base_p.add_argument("--api-key", help="API key for the embedding baseline (octen-embedding-8b)")
+    base_p.add_argument("--run", type=int, default=1)
+    base_p.add_argument(
+        "--derive-threshold",
+        action="store_true",
+        help=(
+            "Derive the decision threshold from ground_truth_consensus instead of "
+            "using --threshold (falls back to the 0.15 default when there is no "
+            "usable ground truth)"
+        ),
+    )
+    base_p.add_argument(
+        "--criterion",
+        choices=["f1", "youden", "recall_beta"],
+        default="recall_beta",
+        help="Criterion optimised by --derive-threshold (default: recall_beta, F-beta)",
+    )
+    base_p.add_argument(
+        "--beta",
+        type=float,
+        default=2.0,
+        help="F-beta weighting for the recall_beta criterion (default: 2.0)",
+    )
+    base_p.add_argument(
+        "--precision-floor",
+        type=float,
+        default=None,
+        help="Optional minimum precision for the recall_beta criterion (default: none)",
+    )
     base_p.add_argument("--db", default="results.db", help="SQLite database path")
 
     screen_p = sub.add_parser("screen", help="Run LLM screening -> eval JSONL")
@@ -135,7 +165,11 @@ def main(argv: list[str] | None = None) -> int:
     judge_p.add_argument("--base-url", required=True, help="OpenAI-compatible base URL for the judge model")
     judge_p.add_argument("--db", default="results.db", help="SQLite database path")
 
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
 
     if args.command == "ingest":
         with get_connection(args.db) as conn:
@@ -167,14 +201,38 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Wrote {n} paper row(s) to {args.out}")
 
     elif args.command == "baseline":
+        threshold = args.threshold if args.threshold is not None else 0.15
         with get_connection(args.db) as conn:
+            if args.derive_threshold and args.threshold is None:
+                derived = derive_threshold(
+                    conn,
+                    method=args.method,
+                    criterion=args.criterion,
+                    beta=args.beta,
+                    precision_floor=args.precision_floor,
+                )
+                if derived is not None:
+                    threshold = derived
+                    print(
+                        f"Derived threshold ({args.criterion}) from ground truth: "
+                        f"{threshold:.4f}"
+                    )
+                else:
+                    print(
+                        "No usable ground truth (ground_truth_consensus): using "
+                        f"fallback threshold {threshold}."
+                    )
             if args.method == "embedding":
-                n = baselines.export_embedding_jsonl(conn, args.out, model_name="octen-embedding-8b", threshold=args.threshold, api_key=args.api_key)
+                n = baselines.export_embedding_jsonl(
+                    conn, args.out, model_name="octen-embedding-8b",
+                    threshold=threshold, run=args.run, api_key=args.api_key,
+                )
             else:
                 n = baselines.export_baseline_jsonl(
-                    conn, args.out, method=args.method, threshold=args.threshold
+                    conn, args.out, method=args.method, threshold=threshold,
+                    run=args.run,
                 )
-        print(f"Wrote {n} baseline eval record(s) to {args.out}")
+        print(f"Wrote {n} baseline eval record(s) to {args.out} (threshold={threshold:.4f})")
 
     elif args.command == "screen":
         import openai
