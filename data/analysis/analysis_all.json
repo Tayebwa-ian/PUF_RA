@@ -392,11 +392,11 @@
   "relevance_distribution": [
     {
       "relevance_class": "out-of-scope",
-      "n_papers": 4400
+      "n_papers": 4124
     },
     {
       "relevance_class": "in-scope",
-      "n_papers": 481
+      "n_papers": 757
     },
     {
       "relevance_class": "hybrid",
@@ -431,72 +431,285 @@
   },
   "evaluation": {
     "available": true,
-    "n_runs": 4,
+    "n_runs": 8,
     "runs": [
       {
-        "run_id": 1,
-        "method": "embedding",
-        "model": "octen-embedding-8b",
-        "prompt_id": "n/a",
+        "run_id": 5,
+        "method": "llm",
+        "model": "gemma4-31b-it",
+        "prompt_id": "p1",
         "temperature": 0.0,
         "metrics": {
-          "run_id": 1,
+          "run_id": 5,
           "n": 50,
-          "accuracy": 0.86,
-          "macro_precision": 0.8602941176470589,
-          "macro_recall": 0.8615196078431372,
-          "macro_f1": 0.8603683897801545,
+          "accuracy": 0.88,
+          "macro_precision": 0.8997584541062803,
+          "macro_recall": 0.872733918128655,
+          "macro_f1": 0.8798998691471809,
           "per_class": {
             "in-scope": {
-              "precision": 0.8823529411764706,
+              "precision": 1.0,
               "recall": 0.9375,
-              "f1": 0.9090909090909091
+              "f1": 0.967741935483871
             },
             "out-of-scope": {
-              "precision": 0.875,
-              "recall": 0.8235294117647058,
-              "f1": 0.8484848484848485
+              "precision": 0.782608695652174,
+              "recall": 0.9473684210526315,
+              "f1": 0.8571428571428571
             },
             "hybrid": {
-              "precision": 0.8235294117647058,
-              "recall": 0.8235294117647058,
-              "f1": 0.8235294117647058
+              "precision": 0.9166666666666666,
+              "recall": 0.7333333333333333,
+              "f1": 0.8148148148148148
             }
           },
-          "kappa": 0.7900419916016796,
-          "auc_in_scope": 0.6746323529411765,
+          "kappa": 0.8174071819841753,
+          "auc_kept": 0.9227504244482173,
           "confusion": {
             "in-scope": {
               "in-scope": 15,
-              "out-of-scope": 0,
-              "hybrid": 1
+              "out-of-scope": 1,
+              "hybrid": 0
             },
             "out-of-scope": {
-              "in-scope": 1,
-              "out-of-scope": 14,
-              "hybrid": 2
+              "in-scope": 0,
+              "out-of-scope": 18,
+              "hybrid": 1
             },
             "hybrid": {
-              "in-scope": 1,
-              "out-of-scope": 2,
-              "hybrid": 14
+              "in-scope": 0,
+              "out-of-scope": 4,
+              "hybrid": 11
             }
-          }
+          },
+          "binary_confusion": {
+            "include": {
+              "include": 26,
+              "exclude": 5
+            },
+            "exclude": {
+              "include": 1,
+              "exclude": 18
+            }
+          },
+          "binary_accuracy": 0.88,
+          "binary_precision": 0.9629629629629629,
+          "binary_recall": 0.8387096774193549,
+          "binary_f1": 0.896551724137931,
+          "binary_kappa": 0.7553017944535073
         }
       },
       {
-        "run_id": 2,
+        "run_id": 6,
+        "method": "llm",
+        "model": "gemma4-31b-it",
+        "prompt_id": "p4",
+        "temperature": 0.0,
+        "metrics": {
+          "run_id": 6,
+          "n": 50,
+          "accuracy": 0.88,
+          "macro_precision": 0.8997584541062803,
+          "macro_recall": 0.872733918128655,
+          "macro_f1": 0.8798998691471809,
+          "per_class": {
+            "in-scope": {
+              "precision": 1.0,
+              "recall": 0.9375,
+              "f1": 0.967741935483871
+            },
+            "out-of-scope": {
+              "precision": 0.782608695652174,
+              "recall": 0.9473684210526315,
+              "f1": 0.8571428571428571
+            },
+            "hybrid": {
+              "precision": 0.9166666666666666,
+              "recall": 0.7333333333333333,
+              "f1": 0.8148148148148148
+            }
+          },
+          "kappa": 0.8174071819841753,
+          "auc_kept": 0.966893039049236,
+          "confusion": {
+            "in-scope": {
+              "in-scope": 15,
+              "out-of-scope": 1,
+              "hybrid": 0
+            },
+            "out-of-scope": {
+              "in-scope": 0,
+              "out-of-scope": 18,
+              "hybrid": 1
+            },
+            "hybrid": {
+              "in-scope": 0,
+              "out-of-scope": 4,
+              "hybrid": 11
+            }
+          },
+          "binary_confusion": {
+            "include": {
+              "include": 26,
+              "exclude": 5
+            },
+            "exclude": {
+              "include": 1,
+              "exclude": 18
+            }
+          },
+          "binary_accuracy": 0.88,
+          "binary_precision": 0.9629629629629629,
+          "binary_recall": 0.8387096774193549,
+          "binary_f1": 0.896551724137931,
+          "binary_kappa": 0.7553017944535073
+        }
+      },
+      {
+        "run_id": 7,
+        "method": "llm",
+        "model": "qwen38-27b",
+        "prompt_id": "p1",
+        "temperature": 0.0,
+        "metrics": {
+          "run_id": 7,
+          "n": 50,
+          "accuracy": 0.84,
+          "macro_precision": 0.8828571428571429,
+          "macro_recall": 0.8310672514619882,
+          "macro_f1": 0.8436674436674436,
+          "per_class": {
+            "in-scope": {
+              "precision": 0.9285714285714286,
+              "recall": 0.8125,
+              "f1": 0.8666666666666666
+            },
+            "out-of-scope": {
+              "precision": 0.72,
+              "recall": 0.9473684210526315,
+              "f1": 0.8181818181818181
+            },
+            "hybrid": {
+              "precision": 1.0,
+              "recall": 0.7333333333333333,
+              "f1": 0.846153846153846
+            }
+          },
+          "kappa": 0.7555012224938875,
+          "auc_kept": 0.9864176570458404,
+          "confusion": {
+            "in-scope": {
+              "in-scope": 13,
+              "out-of-scope": 3,
+              "hybrid": 0
+            },
+            "out-of-scope": {
+              "in-scope": 1,
+              "out-of-scope": 18,
+              "hybrid": 0
+            },
+            "hybrid": {
+              "in-scope": 0,
+              "out-of-scope": 4,
+              "hybrid": 11
+            }
+          },
+          "binary_confusion": {
+            "include": {
+              "include": 24,
+              "exclude": 7
+            },
+            "exclude": {
+              "include": 1,
+              "exclude": 18
+            }
+          },
+          "binary_accuracy": 0.84,
+          "binary_precision": 0.96,
+          "binary_recall": 0.7741935483870968,
+          "binary_f1": 0.8571428571428571,
+          "binary_kappa": 0.6799999999999999
+        }
+      },
+      {
+        "run_id": 8,
+        "method": "llm",
+        "model": "qwen38-27b",
+        "prompt_id": "p4",
+        "temperature": 0.0,
+        "metrics": {
+          "run_id": 8,
+          "n": 50,
+          "accuracy": 0.84,
+          "macro_precision": 0.875,
+          "macro_recall": 0.8296783625730993,
+          "macro_f1": 0.8374031007751938,
+          "per_class": {
+            "in-scope": {
+              "precision": 0.875,
+              "recall": 0.875,
+              "f1": 0.875
+            },
+            "out-of-scope": {
+              "precision": 0.75,
+              "recall": 0.9473684210526315,
+              "f1": 0.8372093023255814
+            },
+            "hybrid": {
+              "precision": 1.0,
+              "recall": 0.6666666666666666,
+              "f1": 0.8
+            }
+          },
+          "kappa": 0.7557997557997558,
+          "auc_kept": 0.9898132427843803,
+          "confusion": {
+            "in-scope": {
+              "in-scope": 14,
+              "out-of-scope": 2,
+              "hybrid": 0
+            },
+            "out-of-scope": {
+              "in-scope": 1,
+              "out-of-scope": 18,
+              "hybrid": 0
+            },
+            "hybrid": {
+              "in-scope": 1,
+              "out-of-scope": 4,
+              "hybrid": 10
+            }
+          },
+          "binary_confusion": {
+            "include": {
+              "include": 25,
+              "exclude": 6
+            },
+            "exclude": {
+              "include": 1,
+              "exclude": 18
+            }
+          },
+          "binary_accuracy": 0.86,
+          "binary_precision": 0.9615384615384616,
+          "binary_recall": 0.8064516129032258,
+          "binary_f1": 0.8771929824561403,
+          "binary_kappa": 0.7172859450726978
+        }
+      },
+      {
+        "run_id": 12,
         "method": "baseline_keyword",
         "model": "deterministic",
         "prompt_id": "n/a",
         "temperature": 0.0,
         "metrics": {
-          "run_id": 2,
+          "run_id": 12,
           "n": 50,
-          "accuracy": 0.88,
-          "macro_precision": 0.8811274509803922,
-          "macro_recall": 0.8811274509803922,
-          "macro_f1": 0.8811274509803922,
+          "accuracy": 0.92,
+          "macro_precision": 0.9203431372549019,
+          "macro_recall": 0.9218567251461988,
+          "macro_f1": 0.9189814814814814,
           "per_class": {
             "in-scope": {
               "precision": 0.9375,
@@ -504,18 +717,18 @@
               "f1": 0.9375
             },
             "out-of-scope": {
-              "precision": 0.8823529411764706,
-              "recall": 0.8823529411764706,
-              "f1": 0.8823529411764706
+              "precision": 1.0,
+              "recall": 0.8947368421052632,
+              "f1": 0.9444444444444444
             },
             "hybrid": {
               "precision": 0.8235294117647058,
-              "recall": 0.8235294117647058,
-              "f1": 0.8235294117647058
+              "recall": 0.9333333333333333,
+              "f1": 0.8749999999999999
             }
           },
-          "kappa": 0.8199279711884755,
-          "auc_in_scope": 0.4954044117647059,
+          "kappa": 0.879951980792317,
+          "auc_kept": 0.5713073005093379,
           "confusion": {
             "in-scope": {
               "in-scope": 15,
@@ -524,30 +737,45 @@
             },
             "out-of-scope": {
               "in-scope": 0,
-              "out-of-scope": 15,
+              "out-of-scope": 17,
               "hybrid": 2
             },
             "hybrid": {
               "in-scope": 1,
-              "out-of-scope": 2,
+              "out-of-scope": 0,
               "hybrid": 14
             }
-          }
+          },
+          "binary_confusion": {
+            "include": {
+              "include": 31,
+              "exclude": 0
+            },
+            "exclude": {
+              "include": 2,
+              "exclude": 17
+            }
+          },
+          "binary_accuracy": 0.96,
+          "binary_precision": 0.9393939393939394,
+          "binary_recall": 1.0,
+          "binary_f1": 0.96875,
+          "binary_kappa": 0.9133448873483535
         }
       },
       {
-        "run_id": 3,
+        "run_id": 13,
         "method": "baseline_bm25",
         "model": "deterministic",
         "prompt_id": "n/a",
         "temperature": 0.0,
         "metrics": {
-          "run_id": 3,
+          "run_id": 13,
           "n": 50,
-          "accuracy": 0.88,
-          "macro_precision": 0.8811274509803922,
-          "macro_recall": 0.8811274509803922,
-          "macro_f1": 0.8811274509803922,
+          "accuracy": 0.92,
+          "macro_precision": 0.9203431372549019,
+          "macro_recall": 0.9218567251461988,
+          "macro_f1": 0.9189814814814814,
           "per_class": {
             "in-scope": {
               "precision": 0.9375,
@@ -555,18 +783,18 @@
               "f1": 0.9375
             },
             "out-of-scope": {
-              "precision": 0.8823529411764706,
-              "recall": 0.8823529411764706,
-              "f1": 0.8823529411764706
+              "precision": 1.0,
+              "recall": 0.8947368421052632,
+              "f1": 0.9444444444444444
             },
             "hybrid": {
               "precision": 0.8235294117647058,
-              "recall": 0.8235294117647058,
-              "f1": 0.8235294117647058
+              "recall": 0.9333333333333333,
+              "f1": 0.8749999999999999
             }
           },
-          "kappa": 0.8199279711884755,
-          "auc_in_scope": 0.7224264705882353,
+          "kappa": 0.879951980792317,
+          "auc_kept": 0.6774193548387096,
           "confusion": {
             "in-scope": {
               "in-scope": 15,
@@ -575,30 +803,45 @@
             },
             "out-of-scope": {
               "in-scope": 0,
-              "out-of-scope": 15,
+              "out-of-scope": 17,
               "hybrid": 2
             },
             "hybrid": {
               "in-scope": 1,
-              "out-of-scope": 2,
+              "out-of-scope": 0,
               "hybrid": 14
             }
-          }
+          },
+          "binary_confusion": {
+            "include": {
+              "include": 31,
+              "exclude": 0
+            },
+            "exclude": {
+              "include": 2,
+              "exclude": 17
+            }
+          },
+          "binary_accuracy": 0.96,
+          "binary_precision": 0.9393939393939394,
+          "binary_recall": 1.0,
+          "binary_f1": 0.96875,
+          "binary_kappa": 0.9133448873483535
         }
       },
       {
-        "run_id": 4,
+        "run_id": 14,
         "method": "baseline_hybrid",
         "model": "deterministic",
         "prompt_id": "n/a",
         "temperature": 0.0,
         "metrics": {
-          "run_id": 4,
+          "run_id": 14,
           "n": 50,
-          "accuracy": 0.88,
-          "macro_precision": 0.8811274509803922,
-          "macro_recall": 0.8811274509803922,
-          "macro_f1": 0.8811274509803922,
+          "accuracy": 0.92,
+          "macro_precision": 0.9203431372549019,
+          "macro_recall": 0.9218567251461988,
+          "macro_f1": 0.9189814814814814,
           "per_class": {
             "in-scope": {
               "precision": 0.9375,
@@ -606,18 +849,18 @@
               "f1": 0.9375
             },
             "out-of-scope": {
-              "precision": 0.8823529411764706,
-              "recall": 0.8823529411764706,
-              "f1": 0.8823529411764706
+              "precision": 1.0,
+              "recall": 0.8947368421052632,
+              "f1": 0.9444444444444444
             },
             "hybrid": {
               "precision": 0.8235294117647058,
-              "recall": 0.8235294117647058,
-              "f1": 0.8235294117647058
+              "recall": 0.9333333333333333,
+              "f1": 0.8749999999999999
             }
           },
-          "kappa": 0.8199279711884755,
-          "auc_in_scope": 0.6397058823529411,
+          "kappa": 0.879951980792317,
+          "auc_kept": 0.6366723259762309,
           "confusion": {
             "in-scope": {
               "in-scope": 15,
@@ -626,15 +869,96 @@
             },
             "out-of-scope": {
               "in-scope": 0,
-              "out-of-scope": 15,
+              "out-of-scope": 17,
               "hybrid": 2
             },
             "hybrid": {
               "in-scope": 1,
-              "out-of-scope": 2,
+              "out-of-scope": 0,
               "hybrid": 14
             }
-          }
+          },
+          "binary_confusion": {
+            "include": {
+              "include": 31,
+              "exclude": 0
+            },
+            "exclude": {
+              "include": 2,
+              "exclude": 17
+            }
+          },
+          "binary_accuracy": 0.96,
+          "binary_precision": 0.9393939393939394,
+          "binary_recall": 1.0,
+          "binary_f1": 0.96875,
+          "binary_kappa": 0.9133448873483535
+        }
+      },
+      {
+        "run_id": 15,
+        "method": "embedding",
+        "model": "octen-embedding-8b",
+        "prompt_id": "n/a",
+        "temperature": 0.0,
+        "metrics": {
+          "run_id": 15,
+          "n": 50,
+          "accuracy": 0.92,
+          "macro_precision": 0.9203431372549019,
+          "macro_recall": 0.9218567251461988,
+          "macro_f1": 0.9189814814814814,
+          "per_class": {
+            "in-scope": {
+              "precision": 0.9375,
+              "recall": 0.9375,
+              "f1": 0.9375
+            },
+            "out-of-scope": {
+              "precision": 1.0,
+              "recall": 0.8947368421052632,
+              "f1": 0.9444444444444444
+            },
+            "hybrid": {
+              "precision": 0.8235294117647058,
+              "recall": 0.9333333333333333,
+              "f1": 0.8749999999999999
+            }
+          },
+          "kappa": 0.879951980792317,
+          "auc_kept": 0.6638370118845501,
+          "confusion": {
+            "in-scope": {
+              "in-scope": 15,
+              "out-of-scope": 0,
+              "hybrid": 1
+            },
+            "out-of-scope": {
+              "in-scope": 0,
+              "out-of-scope": 17,
+              "hybrid": 2
+            },
+            "hybrid": {
+              "in-scope": 1,
+              "out-of-scope": 0,
+              "hybrid": 14
+            }
+          },
+          "binary_confusion": {
+            "include": {
+              "include": 31,
+              "exclude": 0
+            },
+            "exclude": {
+              "include": 2,
+              "exclude": 17
+            }
+          },
+          "binary_accuracy": 0.96,
+          "binary_precision": 0.9393939393939394,
+          "binary_recall": 1.0,
+          "binary_f1": 0.96875,
+          "binary_kappa": 0.9133448873483535
         }
       }
     ]
