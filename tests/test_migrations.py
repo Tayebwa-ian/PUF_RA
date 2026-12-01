@@ -272,4 +272,63 @@ def test_migration_7_registered_in_order():
     v7 = [(version, name) for (version, name, _) in MIGRATIONS if version == 7]
     assert v7 == [(7, "add_evals_call_provenance")]
     versions = sorted(version for (version, _, _) in MIGRATIONS)
-    assert versions == [1, 2, 3, 4, 5, 6, 7]
+    assert versions == [1, 2, 3, 4, 5, 6, 7, 8]
+
+
+# ---------------------------------------------------------------------------
+# v8: add_topic_embeddings
+# ---------------------------------------------------------------------------
+
+TOPIC_EMBEDDINGS_COLUMNS = (
+    "id",
+    "topic_id",
+    "topic_text",
+    "model_name",
+    "embedding_vector",
+    "computed_at",
+)
+
+
+def _insert_topic_row(conn: sqlite3.Connection, topic_id: str, model_name: str, vector: list[float]) -> None:
+    conn.execute(
+        "INSERT INTO topic_embeddings (topic_id, topic_text, model_name, embedding_vector, computed_at) "
+        "VALUES (?, ?, ?, ?, current_timestamp)",
+        (topic_id, "topic text", model_name, str(vector)),
+    )
+
+
+def test_fresh_db_has_topic_embeddings_table():
+    conn = sqlite3.connect(":memory:")
+    create_schema(conn)
+    ensure_schema(conn)
+    assert table_exists(conn, "topic_embeddings")
+    assert 8 in get_applied_versions(conn)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(topic_embeddings)")}
+    assert set(TOPIC_EMBEDDINGS_COLUMNS) <= cols
+    conn.close()
+
+
+def test_topic_embeddings_unique_constraint_enforced():
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    create_schema(conn)
+    _insert_topic_row(conn, "t1", "octen-embedding-8b", [0.1])
+    # Same (topic_id, model_name) with different text/vector must be rejected.
+    with pytest.raises(sqlite3.IntegrityError):
+        _insert_topic_row(conn, "t1", "octen-embedding-8b", [0.2])
+    conn.close()
+
+
+def test_legacy_db_migration_creates_topic_embeddings_and_preserves_data():
+    conn = _make_legacy_evals_db()
+    applied = apply_migrations(conn)
+    assert 8 in applied
+    assert table_exists(conn, "topic_embeddings")
+    # v8 is purely additive: existing v7 data is untouched.
+    run = conn.execute("SELECT method, model, notes FROM eval_runs").fetchone()
+    assert (run[0], run[1], run[2]) == ("llm", "test-model", "legacy note")
+    count_v8 = conn.execute(
+        "SELECT COUNT(*) FROM schema_migrations WHERE version = 8"
+    ).fetchone()[0]
+    assert count_v8 == 1
+    conn.close()

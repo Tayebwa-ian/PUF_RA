@@ -5,7 +5,10 @@ the database alongside the LLM-prompt evaluations.
 
 - Deterministic baselines: keyword / BM25 / hybrid from ``src.relevance``.
 - Embedding baseline: cosine similarity with the Uni Passau octen-embedding-8b
-  API via ``src.embeddings.get_or_compute_embedding``.
+  API. Paper vectors are cached in ``paper_embeddings``
+  (``src.embeddings.get_embedding_from_db``) and the topic vector in
+  ``topic_embeddings`` (``src.embeddings.get_or_compute_topic_embedding``),
+  so neither is recomputed via the API while cached.
 
 All exporters write the same JSONL schema consumed by
 ``src.eval_store.ingest_eval_file``.
@@ -24,12 +27,7 @@ import torch
 import torch.nn.functional as F
 
 from src.relevance import evaluate_corpus, _baseline_eval_records, _classify
-from src.embeddings import get_or_compute_embedding
-
-TOPIC_SENTENCE = (
-    "physical attack on physically unclonable function side-channel analysis "
-    "fault injection invasive semi-invasive probing"
-)
+from src.embeddings import TOPIC_ID, TOPIC_SENTENCE, get_or_compute_topic_embedding
 
 
 def _write_records(out_path: Path, records: list[dict[str, Any]]) -> int:
@@ -69,14 +67,6 @@ def export_baseline_jsonl(
     )
     records = _baseline_eval_records(results, method, threshold, run)
     return _write_records(out_path, records)
-
-
-def _compute_topic_embedding(model_name: str = "octen-embedding-8b", api_key: str | None = None) -> list[float]:
-    """Compute the topic embedding using the Uni Passau octen-embedding-8b API."""
-    # Compute embedding for the topic sentence
-    from src.embeddings import compute_embedding
-    encoded_topic = f"- {TOPIC_SENTENCE}"
-    return compute_embedding(encoded_topic, model=model_name, api_key=api_key)
 
 
 def _compute_paper_embeddings_batched(conn: Any, model_name: str = "octen-embedding-8b", api_key: str | None = None) -> dict[int, list[float]]:
@@ -134,14 +124,19 @@ def _compute_cosine_similarity(embedding1: list[float], embedding2: list[float])
 def embedding_scores(conn: Any, model_name: str = "octen-embedding-8b", api_key: str | None = None) -> list[tuple[int, float]]:
     """Return ``(paper_id, cosine_similarity)`` for every paper vs the topic.
 
-    Embeds each paper (title + abstract) and the study topic sentence with the
-    Uni Passau octen-embedding-8b API and returns the cosine similarity to the topic.
-    Shared by :func:`export_embedding_jsonl` and the embedding baseline of
+    Paper vectors (title + abstract) and the topic vector are served from the
+    ``paper_embeddings`` / ``topic_embeddings`` caches and only computed via
+    the Uni Passau octen-embedding-8b API on a cache miss; the cosine
+    similarity to the topic is then computed for every paper. Shared by
+    :func:`export_embedding_jsonl` and the embedding baseline of
     :func:`src.relevance.derive_threshold`, so threshold derivation can never
     drift from the baseline export.
     """
-    # Compute topic embedding
-    topic_emb = _compute_topic_embedding(model_name=model_name, api_key=api_key)
+    # Topic vector: served from the topic_embeddings cache (no API call when cached).
+    topic_emb = get_or_compute_topic_embedding(
+        conn, topic_id=TOPIC_ID, topic_text=TOPIC_SENTENCE,
+        model_name=model_name, api_key=api_key,
+    )
     
     # Compute paper embeddings using batched approach
     paper_embeddings = _compute_paper_embeddings_batched(conn, model_name=model_name, api_key=api_key)

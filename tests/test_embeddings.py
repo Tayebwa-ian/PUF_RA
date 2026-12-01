@@ -16,7 +16,10 @@ from src.embeddings import (
     store_embedding,
     get_embedding_from_db,
     get_or_compute_embedding,
+    get_or_compute_topic_embedding,
     DEFAULT_MODEL,
+    TOPIC_ID,
+    TOPIC_SENTENCE,
     API_ENDPOINT,
 )
 from src import baselines
@@ -254,15 +257,15 @@ def test_export_embedding_jsonl_three_class(tmp_path):
     conn = _make_db_with_papers(SAMPLE_PAPERS)
     out = tmp_path / "embedding.jsonl"
     
-    # Mock the embedding functions
-    mock_topic_emb = [0.5, 0.5, 0.5, 0.5, 0.5]
+    # Paper vectors are mocked; the topic vector is pre-seeded in the
+    # topic_embeddings cache so no API call is made.
     mock_paper_emb = [0.6, 0.6, 0.6, 0.6, 0.6]
-    
-    with mock.patch.object(baselines, '_compute_topic_embedding', return_value=mock_topic_emb):
-        with mock.patch.object(baselines, '_compute_paper_embeddings_batched', return_value={1: mock_paper_emb}):
-            n = baselines.export_embedding_jsonl(
-                conn, out, model_name="octen-embedding-8b", threshold=0.3, run=1, api_key="test_key"
-            )
+    _seed_topic_row(conn, TOPIC_ID, [0.5, 0.5, 0.5, 0.5, 0.5])
+
+    with mock.patch.object(baselines, '_compute_paper_embeddings_batched', return_value={1: mock_paper_emb}):
+        n = baselines.export_embedding_jsonl(
+            conn, out, model_name="octen-embedding-8b", threshold=0.3, run=1, api_key="test_key"
+        )
     
     assert n == 1
     lines = [json.loads(l) for l in out.read_text().splitlines() if l.strip()]
@@ -273,3 +276,116 @@ def test_export_embedding_jsonl_three_class(tmp_path):
     assert rec["decision"] in ("in-scope", "out-of-scope", "hybrid")
     assert rec["temperature"] == 0.0
     assert "octen-embedding-8b cosine similarity" in rec["rationale"]
+
+
+# ---------------------------------------------------------------------------
+# Topic embedding cache (get_or_compute_topic_embedding)
+# ---------------------------------------------------------------------------
+
+def _make_topic_db() -> sqlite3.Connection:
+    """In-memory DB with the full schema (incl. topic_embeddings) applied."""
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    from src.db_schema import ensure_schema
+    ensure_schema(conn)
+    return conn
+
+
+def _seed_topic_row(conn, topic_id, vector, topic_text=TOPIC_SENTENCE, model_name=DEFAULT_MODEL):
+    conn.execute(
+        "INSERT INTO topic_embeddings (topic_id, topic_text, model_name, embedding_vector, computed_at) "
+        "VALUES (?, ?, ?, ?, current_timestamp)",
+        (topic_id, topic_text, model_name, json.dumps(vector)),
+    )
+    conn.commit()
+
+
+def test_get_or_compute_topic_embedding_cache_hit_no_api_call(monkeypatch):
+    """A cached row with matching text is returned without any API call."""
+    conn = _make_topic_db()
+    stored = [0.1, 0.2, 0.3]
+    _seed_topic_row(conn, TOPIC_ID, stored)
+
+    mock_compute = mock.Mock(side_effect=AssertionError("API must not be called on a cache hit"))
+    monkeypatch.setattr("src.embeddings.compute_embedding", mock_compute)
+
+    result = get_or_compute_topic_embedding(conn, TOPIC_ID, TOPIC_SENTENCE, api_key="test_key")
+    assert result == stored
+    assert mock_compute.call_count == 0
+    conn.close()
+
+
+def test_get_or_compute_topic_embedding_cache_miss_inserts_and_second_call_hits(monkeypatch):
+    """On a miss the API is called once and the row inserted; a second call
+    hits the cache (total API calls still 1)."""
+    conn = _make_topic_db()
+    mock_compute = mock.Mock(return_value=[0.9, 0.8, 0.7])
+    monkeypatch.setattr("src.embeddings.compute_embedding", mock_compute)
+
+    first = get_or_compute_topic_embedding(conn, TOPIC_ID, TOPIC_SENTENCE, api_key="test_key")
+    assert first == [0.9, 0.8, 0.7]
+    assert mock_compute.call_count == 1
+    # compute_embedding applies the document-encoding prefix itself.
+    assert mock_compute.call_args[0][0] == TOPIC_SENTENCE
+
+    row = conn.execute(
+        "SELECT topic_text, embedding_vector FROM topic_embeddings "
+        "WHERE topic_id = ? AND model_name = ?",
+        (TOPIC_ID, DEFAULT_MODEL),
+    ).fetchone()
+    assert row is not None
+    assert row["topic_text"] == TOPIC_SENTENCE
+    assert json.loads(row["embedding_vector"]) == [0.9, 0.8, 0.7]
+
+    second = get_or_compute_topic_embedding(conn, TOPIC_ID, TOPIC_SENTENCE, api_key="test_key")
+    assert second == [0.9, 0.8, 0.7]
+    assert mock_compute.call_count == 1
+    conn.close()
+
+
+def test_get_or_compute_topic_embedding_text_mismatch_updates_in_place(monkeypatch):
+    """A stored row with different topic_text is recomputed and the row is
+    updated in place (same id) with the refreshed text."""
+    conn = _make_topic_db()
+    old_text = "stale topic wording"
+    _seed_topic_row(conn, TOPIC_ID, [0.1, 0.2, 0.3], topic_text=old_text)
+    old_id = conn.execute("SELECT id FROM topic_embeddings").fetchone()["id"]
+
+    mock_compute = mock.Mock(return_value=[0.4, 0.5, 0.6])
+    monkeypatch.setattr("src.embeddings.compute_embedding", mock_compute)
+
+    result = get_or_compute_topic_embedding(conn, TOPIC_ID, TOPIC_SENTENCE, api_key="test_key")
+    assert result == [0.4, 0.5, 0.6]
+    assert mock_compute.call_count == 1
+
+    rows = conn.execute("SELECT id, topic_text, embedding_vector FROM topic_embeddings").fetchall()
+    assert len(rows) == 1  # updated in place, not a second row
+    assert rows[0]["id"] == old_id
+    assert rows[0]["topic_text"] == TOPIC_SENTENCE
+    assert json.loads(rows[0]["embedding_vector"]) == [0.4, 0.5, 0.6]
+    conn.close()
+
+
+def test_embedding_scores_offline_with_cached_topic_and_papers(monkeypatch):
+    """Integration: baselines.embedding_scores must run entirely from the
+    paper_embeddings + topic_embeddings caches -- the live-compute path is
+    gone from the normal path (compute_embedding raises if called)."""
+    conn = _make_topic_db()
+    conn.execute(
+        "INSERT INTO papers (id, title, authors, year, abstract, publication_title, doi) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (1, "Paper", "A", 2020, "abstract", "V", "10.1/x"),
+    )
+    conn.commit()
+    store_embedding(conn, 1, DEFAULT_MODEL, [1.0, 1.0])
+    _seed_topic_row(conn, TOPIC_ID, [1.0, 0.0])
+
+    mock_compute = mock.Mock(side_effect=AssertionError("API must not be called when everything is cached"))
+    monkeypatch.setattr("src.embeddings.compute_embedding", mock_compute)
+
+    scores = baselines.embedding_scores(conn, model_name=DEFAULT_MODEL, api_key="test_key")
+    assert mock_compute.call_count == 0
+    assert len(scores) == 1
+    assert scores[0][0] == 1
+    assert scores[0][1] == pytest.approx(0.5 ** 0.5)
+    conn.close()

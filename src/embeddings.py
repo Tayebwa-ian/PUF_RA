@@ -22,9 +22,21 @@ from typing import Optional
 
 import httpx
 
+from src.db_schema import CREATE_TOPIC_EMBEDDINGS, table_exists
+
 
 API_ENDPOINT = "https://llms.innkube.fim.uni-passau.de/v1/embeddings"
 DEFAULT_MODEL = "octen-embedding-8b"
+
+#: Stable identity of the embedding baseline's study topic.
+TOPIC_ID = "puf_physical_attack"
+
+#: Exact topic sentence of the embedding baseline (wording is a study
+#: constant -- do not edit).
+TOPIC_SENTENCE = (
+    "physical attack on physically unclonable function side-channel analysis "
+    "fault injection invasive semi-invasive probing"
+)
 
 
 def _get_api_key(api_key: Optional[str] = None) -> str:
@@ -215,4 +227,69 @@ def get_or_compute_embedding(
     # Store in database
     store_embedding(conn, paper_id, model_name, embedding)
 
+    return embedding
+
+
+def get_or_compute_topic_embedding(
+    conn: sqlite3.Connection,
+    topic_id: str,
+    topic_text: str,
+    model_name: str = DEFAULT_MODEL,
+    api_key: Optional[str] = None,
+) -> list[float]:
+    """Retrieve a study-topic embedding from the DB or compute it via the API.
+
+    First attempts to retrieve the embedding from the topic_embeddings table
+    (keyed by topic_id + model_name). A hit whose stored topic_text matches the
+    current text is returned without any API call. A hit with mismatched text
+    is recomputed via the API and the row is updated in place (same id). A miss
+    computes via the Uni Passau octen-embedding-8b API and inserts a row.
+
+    Args:
+        conn: SQLite connection.
+        topic_id: Stable slug identifying the study topic.
+        topic_text: The exact topic sentence (stored so text changes are
+            detectable on later calls).
+        model_name: The model name (default: octen-embedding-8b).
+        api_key: The API key for the Uni Passau embedding API.
+
+    Returns:
+        The embedding vector as a list of floats.
+    """
+    if not table_exists(conn, "topic_embeddings"):
+        conn.execute(CREATE_TOPIC_EMBEDDINGS)
+        conn.commit()
+
+    row = conn.execute(
+        """
+        SELECT id, topic_text, embedding_vector FROM topic_embeddings
+        WHERE topic_id = ? AND model_name = ?
+        """,
+        (topic_id, model_name),
+    ).fetchone()
+
+    if row is not None and row["topic_text"] == topic_text:
+        return json.loads(row["embedding_vector"])
+
+    embedding = compute_embedding(topic_text, model=model_name, api_key=api_key)
+
+    if row is not None:
+        conn.execute(
+            """
+            UPDATE topic_embeddings
+            SET topic_text = ?, embedding_vector = ?, computed_at = current_timestamp
+            WHERE id = ?
+            """,
+            (topic_text, json.dumps(embedding), row["id"]),
+        )
+    else:
+        conn.execute(
+            """
+            INSERT INTO topic_embeddings
+                (topic_id, topic_text, model_name, embedding_vector, computed_at)
+            VALUES (?, ?, ?, ?, current_timestamp)
+            """,
+            (topic_id, topic_text, model_name, json.dumps(embedding)),
+        )
+    conn.commit()
     return embedding

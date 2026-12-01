@@ -672,6 +672,21 @@ CREATE TABLE IF NOT EXISTS paper_embeddings (
 # Add to SCHEMA_STATEMENTS
 SCHEMA_STATEMENTS.append(CREATE_PAPER_EMBEDDINGS)
 
+CREATE_TOPIC_EMBEDDINGS = """
+CREATE TABLE IF NOT EXISTS topic_embeddings (
+    id INTEGER PRIMARY KEY,
+    topic_id TEXT NOT NULL,
+    topic_text TEXT NOT NULL,
+    model_name TEXT NOT NULL,
+    embedding_vector TEXT NOT NULL,
+    computed_at TEXT NOT NULL,
+    UNIQUE(topic_id, model_name)
+);
+"""
+
+# Add to SCHEMA_STATEMENTS
+SCHEMA_STATEMENTS.append(CREATE_TOPIC_EMBEDDINGS)
+
 
 @register_migration(6, "add_paper_embeddings")
 def _migration_6_add_paper_embeddings(conn: sqlite3.Connection) -> None:
@@ -714,3 +729,18 @@ def _migration_7_add_evals_call_provenance(conn: sqlite3.Connection) -> None:
         if column not in run_cols:
             conn.execute(f"ALTER TABLE eval_runs ADD COLUMN {column} {coltype};")
 
+
+
+@register_migration(8, "add_topic_embeddings")
+def _migration_8_add_topic_embeddings(conn: sqlite3.Connection) -> None:
+    """Add the topic_embeddings table for storing study-topic embeddings.
+
+    The topic sentence of the embedding baseline is encoded once and cached
+    here (JSON vector as TEXT, mirroring paper_embeddings) so that
+    threshold derivation and baseline exports never recompute it via the
+    Uni Passau API.
+
+    Idempotent: uses CREATE TABLE IF NOT EXISTS so re-applying migrations over
+    an already-migrated database is a no-op.
+    """
+    conn.execute(CREATE_TOPIC_EMBEDDINGS)

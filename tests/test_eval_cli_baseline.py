@@ -12,8 +12,9 @@ defaulted to ``run=1``). These tests pin the new subparser configuration
 
 No network, no LLM: temp-file DBs built via the repo schema helpers, and the
 embedding path is covered with tiny fake vectors cached in
-``paper_embeddings`` (the cosine code reads them back; only the topic
-embedding is mocked, so no API call is ever made).
+``paper_embeddings`` plus a 3-D topic vector pre-seeded in
+``topic_embeddings`` (the cosine code reads both back, so no API call is
+ever made).
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from src.db import get_connection
 from src.db_schema import create_schema
 from src.embeddings import store_embedding
 from src.relevance import derive_threshold
+from tests.test_embeddings import _seed_topic_row
 
 
 # ---------------------------------------------------------------------------
@@ -250,11 +252,9 @@ def test_derive_threshold_embedding_uses_cached_vectors(tmp_path):
     db = tmp_path / "t.db"
     _seed_db(db, labels=LEXICAL_LABELS, vectors=EMBEDDING_VECTORS)
 
-    with mock.patch(
-        "src.baselines._compute_topic_embedding", return_value=EMBEDDING_TOPIC
-    ):
-        with get_connection(db) as conn:
-            derived = derive_threshold(conn, method="embedding")
+    with get_connection(db) as conn:
+        _seed_topic_row(conn, "puf_physical_attack", EMBEDDING_TOPIC)
+        derived = derive_threshold(conn, method="embedding")
 
     assert derived is not None
     assert derived == pytest.approx(0.81, abs=1e-6)
@@ -268,13 +268,12 @@ def test_eval_baseline_embedding_cli_derive_no_api(tmp_path, capsys):
     out = tmp_path / "embedding.jsonl"
     _seed_db(db, labels=LEXICAL_LABELS, vectors=EMBEDDING_VECTORS)
 
-    with mock.patch(
-        "src.baselines._compute_topic_embedding", return_value=EMBEDDING_TOPIC
-    ):
-        rc = eval_main([
-            "baseline", "--method", "embedding", "--out", str(out),
-            "--derive-threshold", "--run", "3", "--db", str(db),
-        ])
+    with get_connection(db) as conn:
+        _seed_topic_row(conn, "puf_physical_attack", EMBEDDING_TOPIC)
+    rc = eval_main([
+        "baseline", "--method", "embedding", "--out", str(out),
+        "--derive-threshold", "--run", "3", "--db", str(db),
+    ])
 
     assert rc == 0
     printed = capsys.readouterr().out
