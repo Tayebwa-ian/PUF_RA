@@ -131,12 +131,12 @@ server.
 ## 6. Metrics & statistics
 
 For each `eval_runs` row vs the consensus gold standard (`src/eval_store.compute_metrics`):
-- Per-class **Precision / Recall / F1** (macro), overall **accuracy**. Per-class metrics are computed for both the 2-class mapping (keep vs. discard: `in-scope` positive vs. `out-of-scope`∪`hybrid` negative) and the 3-class labels (`in-scope`, `out-of-scope`, `hybrid`).
+- Per-class **Precision / Recall / F1** (macro), overall **accuracy**. Per-class metrics are computed for both the 2-class mapping (keep vs. discard: kept = `in-scope` ∪ `hybrid` positive vs. `out-of-scope` negative) and the 3-class labels (`in-scope`, `out-of-scope`, `hybrid`).
 - **Cohen's κ** between method decisions and consensus.
-- **ROC-AUC** (binary, `in-scope` positive) where a continuous `score` exists,
-  reported as the scalar `auc_in_scope` (no per-threshold curve is stored, so the
+- **ROC-AUC** (binary, kept positive) where a continuous `score` exists,
+  reported as the scalar `auc_kept` (no per-threshold curve is stored, so the
   per-run plot is the 3×3 confusion matrix — `analysis.plot_confusion`).
-- **Threshold derivation** for the deterministic baselines: max-F1 / Youden sweep
+- **Threshold derivation** for the deterministic baselines: recall-primary F-β (`recall_beta`, β=2) sweep
   vs `ground_truth_consensus` (`src.relevance.derive_threshold`), now applied
   **automatically** by `evaluate` / `baseline` / `embedding` once curated labels exist;
   the LLM methods skip it (threshold-free). Reproducibility (`temperature=0`, ≥3

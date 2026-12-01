@@ -19,7 +19,7 @@ The pipeline supports:
 ```
 ┌─────────────────┐     ┌─────────────────┐     ┌────────────────────┐
 │  Data Sources   │────▶│   Import Layer  │────▶│   SQLite Database  │
-│  (ACM, IEEE,    │     │  (bibtex, csv)  │     │   (v2 schema)      │
+│  (ACM, IEEE,    │     │  (bibtex, csv)  │     │   (v8 schema)      │
 │   Springer,     │     │                 │     │                    │
 │   Semantic)     │     │                 │     │                    │
 └─────────────────┘     └─────────────────┘     └────────────────────┘
@@ -68,10 +68,10 @@ Statistics over the corpus, 3-class relevance distribution, snowball status, and
 Smart client-side rate limiting: minimum call spacing, adaptive widening while failures persist, `Retry-After` parsing (seconds or HTTP date), exponential backoff with jitter, and `RateLimitError` once the retry budget is spent.
 
 ### `src/relevance.py`
-Empirical relevance engine. Hybrid keyword + BM25 scoring with configurable weights and threshold. Stores evaluations in `relevance_evals`.
+Hybrid keyword + BM25 scoring with configurable weights and a ground-truth-derived threshold (default `recall_beta` F-β, β=2; `0.15` only the no-ground-truth fallback). Writes raw per-paper detail to `relevance_evals`, a snapshot to `papers.relevance_*`, and the canonical 3-class decisions into `eval_runs`/`evals`.
 
 ### `src/screening.py`
-LLM screening module. Queries OpenAI-compatible API, verifies excerpts, stores decisions in `decisions` table.
+LLM screening module. The live path is 3-class `screen_to_jsonl` → eval JSONL → `evals` (shared `eval_run_id` namespace with the baselines). A legacy 2-class `run_screening` (only via `puf screen`) wrote to `runs`/`decisions`; those tables are 0-row and unused by the study.
 
 ### `src/snowball.py`
 **Shared-helper module** for the snowball feature (`_get_json`, reference
@@ -105,6 +105,18 @@ Evaluation storage & analysis. Ingests eval JSONL and ground-truth CSV; computes
 
 ### `src/baselines.py`
 Deterministic (keyword / BM25 / hybrid) and embedding baselines; export their scores as eval JSONL consumable by `eval_store`.
+
+### `src/embeddings.py`
+`octen-embedding-8b` via the Uni Passau API; paper and topic vectors cached in `paper_embeddings`/`topic_embeddings` so derivation/running is offline (`get_or_compute_topic_embedding`).
+
+### `src/llm_judge.py`
+Optional LLM-as-judge quality audit → `llm_judge` table; out-of-family judge, order swap, length control — see `docs/llm_judge.md`.
+
+### `src/bootstrap_thresholds.py`
+Threshold-stability bootstrap, a diagnostic only — the threshold itself comes from a single `derive_threshold` sweep; exposed as `puf relevance stability`.
+
+### `src/condense.py`
+Board condensation core, `puf condense`.
 
 ### `cli/eval.py`
 Evaluation CLI: `ingest`, `groundtruth`, `metrics`, `runs`, `export-papers`, `baseline`, `screen`.
@@ -145,7 +157,7 @@ BibTeX files
 [cli/tui.py] / MCP server (src/mcp_server.py) → interactive browsing, safe read-only DB query
 ```
 
-## Database Schema (v2)
+## Database Schema (v8)
 
 See `database_struct.sql` for the canonical schema. Key tables:
 
@@ -153,20 +165,25 @@ See `database_struct.sql` for the canonical schema. Key tables:
 |---|---|
 | `sources` | Data platforms (ACM, IEEE, etc.) |
 | `queries` | Search queries run on platforms |
-| `papers` | Central paper registry (DOI unique) |
+| `papers` | Central paper registry (DOI unique) — `relevance_*` columns hold the latest `puf relevance evaluate` snapshot (currently run-14 hybrid, t=0.19); see docs/runs_summary.md |
 | `paper_queries` | Junction: queries ↔ papers |
 | `paper_sources` | Junction: sources ↔ papers |
 | `snowball_edges` | Snowball provenance: parent → child edges (backward *and* forward) |
 | `reference_lists` | Harvested reference inventory (direction-tagged) + assured-retrieval `status` |
 | `snowball_runs` | One row per harvest / resolve run (TARCiS-style accounting) |
-| `relevance_evals` | Empirical relevance evaluations |
-| `runs` | LLM screening runs |
-| `decisions` | Per-paper LLM decisions |
+| `relevance_evals` | Empirical relevance evaluations — raw-score detail, frozen 2026-10-19, NOT authoritative (canonical decisions are in `evals`) |
+| `runs` | LLM screening runs — legacy 2-class `puf screen`, 0 rows, unused by the study |
+| `decisions` | Per-paper LLM decisions — legacy 2-class `puf screen`, 0 rows, unused by the study |
 | `ground_truth` | Human gold labels (per annotator) |
 | `ground_truth_consensus` | Agreed gold labels + agreement |
 | `eval_runs` | One evaluation configuration (method/model/prompt) |
 | `evals` | Per-paper evaluations (3-class decisions + scores) |
 | `llm_judge` | Optional LLM-as-judge quality scores |
+| `analysis_runs` | Persisted analysis results via `store_analysis` |
+| `paper_embeddings` | Cached paper vectors, octen-embedding-8b |
+| `topic_embeddings` | Cached topic vector; derivation is offline |
+
+*Legacy/frozen rows: `runs`/`decisions` (2-class `puf screen` path) and `relevance_evals` (pre-v4 raw scores) are frozen and not authoritative — the canonical 3-class decisions live in `evals` keyed by `eval_runs.id`. The `papers.relevance_*` columns are the latest `puf relevance evaluate` snapshot, not live state.*
 
 ## Configuration
 

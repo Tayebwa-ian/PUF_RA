@@ -100,7 +100,7 @@ Step k — <short title>
 | `docs/` | 17 docs: `pipeline.md`, `evaluation.md`, `relevance.md`, `schema.md`, `snowballing.md`, `analysis.md`, `design_decisions.md`, `prewritten_sql_statements.md`, etc. | Update docs in the same step as the code change |
 | `config/` | `eval_models.json`, `prompts.py`, `prompts/` | Never hard-code models or prompts; always config-driven |
 | `data/` | `analysis/` (JSON + PNG), `evals/` (JSONL), `ground_truth/` | Generated artifacts; not committed except `analysis/` |
-| `scripts/` | Helper scripts: `ingest_citations.py`, `populate_relevance_evals.py`, `condense.py` | One-off or utility scripts that don't belong in `cli/` |
+| `scripts/` | Helper scripts: `ingest_citations.py`, `condense.py` | One-off or utility scripts that don't belong in `cli/` |
 | `.kilo/` | `agent/` (10 agent personas), `skill/` (11 skills), `board/` (BOARD.md + archive), `command/` | Agent/skill files are config, not source |
 | Root | `AGENTS.md`, `README.md`, `STATE.md`, `database_struct.sql`, `pyproject.toml`, `requirements.txt` | `AGENTS.md` is the source of truth for scope and team |
 

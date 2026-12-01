@@ -63,7 +63,7 @@ Judge evaluations are stored in the `llm_judge` database table with the followin
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `eval_id` | TEXT | The identifier of the original evaluation record being judged |
+| `eval_id` | INTEGER | The identifier of the original evaluation record being judged |
 | `judge_model` | TEXT | The model name used as the judge |
 | `judge_prompt_id` | TEXT | The prompt template ID used for the judge evaluation |
 | `score` | REAL | The continuous quality score (0.0 to 1.0) |

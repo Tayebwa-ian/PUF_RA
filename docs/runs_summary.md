@@ -80,3 +80,25 @@ re-derivation of the threshold on the **corrected** gold
 - **No re-run yet**, per user instruction. Run 15 remains valid at its stored
   threshold 0.13; the corrected value (0.12) is recorded here for provenance
   only. A future re-export would use the re-derived values above.
+
+## Decision-level results (corrected gold, runs 12–15 at their stored thresholds)
+
+Evaluated against the corrected gold (31 kept / 19 out-of-scope) at each
+baseline's run threshold, all four methods are identical at the decision level:
+
+- **kept-recall** = 31/31 = **1.000** (no kept-gold paper missed)
+- **kept-precision** = 31/33 = **0.9394** (papers 1135 and 1852, recoded
+  `out-of-scope` on 2026-11-30, are the two false positives — kept but out-of-scope)
+
+| method | AUC (kept), corrected gold | (pre-correction) |
+|---|---|---|
+| keyword | 0.5713 | (0.509) |
+| bm25 | 0.6774 | (0.613) |
+| hybrid | 0.6367 | (0.569) |
+| embedding | 0.6638 | (0.658) |
+
+AUC is a rank statistic over all 50 gold papers, so moving the two recoded
+papers from the kept side to the out-of-scope side changes it; the
+decision-level kept-recall/precision above are the threshold-relevant results.
+These per-run P/R/F1 are reproducible from the DB via
+`docs/prewritten_sql_statements.md` statement #11 (per-run kept-binary 2×2).

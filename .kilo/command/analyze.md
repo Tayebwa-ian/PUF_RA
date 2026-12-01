@@ -1,11 +1,11 @@
 ---
-description: Compute corpus / relevance / snowball / evaluation statistics for the PUF_RA study — query the DB via the MCP server, write JSON + PNG plots to data/analysis, and persist via store_analysis. Backed by scripts/analyze.py / puf analyze.
+description: Compute corpus / relevance / snowball / evaluation statistics for the PUF_RA study — query the DB via the MCP server, write JSON + PNG plots to data/analysis, and persist via store_analysis. Backed by cli/analyze.py / puf analyze.
 agent: orchestrator
 ---
 Run the analysis pass for: $ARGUMENTS
 
 Use the `analysis` capability (see `docs/analysis.md`). This is the user-facing
-way to produce the study's statistics, backed by `scripts/analyze.py` /
+way to produce the study's statistics, backed by `cli/analyze.py` /
 `puf analyze` and `src/analysis.py`.
 
 Run:

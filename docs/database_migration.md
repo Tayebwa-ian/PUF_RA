@@ -54,7 +54,7 @@ def _migration_1_add_papers_notes_column(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE papers ADD COLUMN notes TEXT;")
 ```
 
-## Migration history (v1-v7)
+## Migration history (v1-v8)
 
 | Version | Name | Adds |
 |---|---|---|
@@ -65,6 +65,7 @@ def _migration_1_add_papers_notes_column(conn: sqlite3.Connection) -> None:
 | 5 | `add_analysis_runs` | `analysis_runs` |
 | 6 | `add_paper_embeddings` | `paper_embeddings` table |
 | 7 | `add_evals_call_provenance` | `evals` per-call LLM provenance columns, `eval_runs.base_url`, `eval_runs.models_snapshot` |
+| 8 | `add_topic_embeddings` | `topic_embeddings` table (cached topic vector for the embedding baseline) |
 
 ## Migrating from v1 to v2 Schema (Legacy Migration)
 
@@ -105,8 +106,10 @@ with get_connection("old_results.db") as conn:
 2. Run relevance evaluation:
 
     ```bash
-    puf relevance evaluate --threshold 0.15
+    puf relevance evaluate
     ```
+
+    The threshold is auto-derived from `ground_truth_consensus`; the `0.15` value applies only when no usable ground truth exists.
 
 3. Update existing scripts to use new import paths if needed.
 

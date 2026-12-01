@@ -65,7 +65,7 @@ This document records key architectural and design decisions with rationale, alt
 - LLM scoring can be added later as a third method.
 
 **Consequences:**
-- The decision threshold is **auto-derived from ground truth** (`derive_threshold`, max-F1 / Youden vs `ground_truth_consensus`); the configurable `0.15` is only the **fallback** used when no consensus labels exist. An explicit `--threshold` always overrides the derived value.
+- The decision threshold is **auto-derived from ground truth** (`derive_threshold`, recall-primary F-β `recall_beta` β=2 vs `ground_truth_consensus`); the configurable `0.15` is only the **fallback** used when no consensus labels exist. An explicit `--threshold` always overrides the derived value.
 - Topic keyword set must be curated and maintained.
 
 ---
@@ -412,5 +412,5 @@ papers 1135 and 1852 (recoded `hybrid` → `out-of-scope`, 2026-11-30) is:
 **Consequences:**
 - Gold distribution moves 16/17/17 → 16/19/15 (31 kept / 19 out-of-scope); κ is
   0.9400 post-correction. Downstream effects (thresholds, per-method metrics)
-  are recorded in `docs/runs_summary.md`, `docs/baseline_evaluation_results.md`,
-  and `docs/inter_rater_agreement.md`.
+  are recorded in `docs/runs_summary.md`, `docs/inter_rater_agreement.md`, and
+  `docs/relevance.md`.

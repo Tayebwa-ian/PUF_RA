@@ -22,7 +22,7 @@ conventions. Its responsibilities:
 
 ## 2. The `/analyze` command
 
-Backed by `scripts/analyze.py` / `cli/analyze.py` (`puf analyze`) and
+Backed by `cli/analyze.py` (`puf analyze`) and
 `src/analysis.py`. It queries the DB through the MCP server and writes stats +
 plots to `data/analysis/`, persisting via `store_analysis`.
 
@@ -79,7 +79,7 @@ gold standard rather than being an ad-hoc query; everything else flows through
 | Corpus by year | `papers` (group by `year`) | Publication-year histogram. |
 | Relevance distribution | `papers.relevance_class` | Counts per 3-class label (`in-scope` / `out-of-scope` / `hybrid` / `unlabeled`). |
 | Snowball status | `reference_lists.status` + `snowball_edges` | Status breakdown, edge count, distinct discovered papers. |
-| Evaluation summary | `eval_runs` + `evals` vs `ground_truth_consensus` | Per `eval_run_id`: P/R/F1 (macro), accuracy, Cohen's κ, the scalar ROC-AUC `auc_in_scope` (where a continuous `score` exists), and a 3×3 confusion matrix. Emitted only when both `evals` and `ground_truth_consensus` are non-empty. |
+| Evaluation summary | `eval_runs` + `evals` vs `ground_truth_consensus` | Per `eval_run_id`: P/R/F1 (macro), accuracy, Cohen's κ, the scalar ROC-AUC `auc_kept` (where a continuous `score` exists), and a 3×3 confusion matrix. Emitted only when both `evals` and `ground_truth_consensus` are non-empty. |
 
 All methods share one `eval_run_id` namespace (`evals.run_id = eval_runs.id`), so
 the deterministic baseline, embedding baseline, and the 15 LLM configs are directly comparable
@@ -94,7 +94,7 @@ For each run named `<name>`:
 - `data/analysis/<name>_*.png` — plots (corpus bars, years, snowball status,
   eval metrics, and `<name>_confusion.png` — the per-run 3×3 confusion-matrix
   heatmaps from `plot_confusion`; there is no ROC curve because only the scalar
-  `auc_in_scope` is available) generated with matplotlib.
+  `auc_kept` is available) generated with matplotlib.
 - The `analysis_runs` table — written via the MCP `store_analysis` tool (or the
   direct equivalent), recording `(name, result_json)`. Retrieve later with
   `list_analysis` through the MCP server.

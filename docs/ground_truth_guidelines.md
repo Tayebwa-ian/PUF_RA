@@ -111,38 +111,44 @@ fill-in sheet with the right IDs and titles, run:
 puf eval export-papers data/ground_truth/ground_truth_template.csv
 ```
 
-This writes one row per paper (with `paper_id`, `doi`, `title`) and empty
-`annotator_id`/`label`/`confidence`/`rationale` columns for you to complete.
-Then copy/split into `ground_truth.csv` for each annotator.
+The `export-papers` command writes a fresh EMPTY 7-column fill-in skeleton
+(`paper_id,doi,title,annotator_id,label,confidence,rationale`, one row per paper)
+for a new labeling pass; the `ground_truth_template.csv` currently in the repo is
+instead the pre-filled 2-annotator working set (see sec. 5b).
 
 ---
 
 ## 5b. The curated working set (`ground_truth_template.csv`)
 
-`data/ground_truth/ground_truth_template.csv` is the **curated working set** used for
-human labeling. Unlike the strict ingest contract `ground_truth.csv` (sec. 3:
-`paper_id,annotator_id,label,confidence,rationale`), this file is a **SUPERSET**: it
-carries the human-friendly, metadata-enriched columns
+`data/ground_truth/ground_truth_template.csv` is the **2-annotator labeling working
+set** used for human labeling. It is **not** the ingest contract file
+`ground_truth.csv` (sec. 3: `paper_id,annotator_id,label,confidence,rationale`); it
+carries the human-friendly columns
 
 ```csv
-paper_id,DOI,Title,Abstract,annotator_id,label,confidence,rationale
+paper_id,DOI,Title,Abstract,annotator_id,label
 ```
 
-so a second rater can read each paper's DOI, Title and full Abstract inline while
-labeling. It currently holds **50 papers** (each appearing twice -- once per
-annotator), giving a balanced, three-class distribution:
+— six columns, no `confidence`/`rationale`. The `DOI`/`Title`/`Abstract` columns
+exist so a second rater can read each paper's DOI, Title and full Abstract inline
+while labeling; only `paper_id`/`annotator_id`/`label` carry meaning to the pipeline.
+It holds **50 papers**, each appearing twice -- once per annotator
+(100 rows total), and both annotators' `label` columns are **fully filled** (no
+blank labels). The per-annotator distribution of the `label` column in the file is:
 
-* **17 `in-scope`** (physical attack on a PUF)
-* **17 `out-of-scope`** (e.g. ML / modeling attacks)
-* **16 `hybrid`** (side-channel + ML)
+* **Annotator A**: 16 `in-scope` / 17 `out-of-scope` / 17 `hybrid`
+* **Annotator B**: 16 `in-scope` / 17 `out-of-scope` / 17 `hybrid`
 
-**Annotator A is pre-filled** (label, confidence, rationale already entered for all 50
-papers); **annotator B is left entirely blank** for a second rater to complete
-independently (do not discuss labels beforehand -- see sec. 6). To ingest, split the
-two annotators into the strict `ground_truth.csv` contract (keep only
-`paper_id,annotator_id,label,confidence,rationale`), or label B and then run
-`puf eval groundtruth` on the resulting file (see sec. 4). The extra `DOI` / `Title` /
-`Abstract` columns are ignored by the ingest script (it only reads the sec. 3 columns).
+The file captures the pre-correction labeling: the two annotators agree on all 50
+papers here (pre-correction κ = 1.0). The **post-correction consensus** (DB
+`ground_truth_consensus`) is **16 `in-scope` / 19 `out-of-scope` / 15 `hybrid`**
+(31 kept / 19 out-of-scope) after papers **1135** and **1852** were recoded
+`hybrid` → `out-of-scope` on 2026-11-30 (post-correction κ = 0.9400); see
+[`docs/inter_rater_agreement.md`](inter_rater_agreement.md) for the recode, the
+residual A/B disagreement, and the κ table. To ingest, collapse each annotator's rows
+to the sec. 3 contract (`paper_id,annotator_id,label,confidence,rationale`): the
+`DOI`/`Title`/`Abstract` columns are dropped, as the ingest script reads only the sec.
+3 columns.
 
 ---
 
