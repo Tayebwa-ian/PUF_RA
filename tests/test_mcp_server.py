@@ -328,3 +328,22 @@ def test_stdlib_store_and_list_analysis(db):
     assert listed["result"]["isError"] is False
     names = [r["name"] for r in listed["result"]["structuredContent"]["result"]]
     assert "std_tool" in names
+
+
+def test_prewritten_sql_path_resolves_to_repo_doc():
+    # The prewritten-SQL doc must be resolved relative to the module (repo
+    # root = src/mcp_server.py -> parent.parent), not a hardcoded absolute
+    # path, so the tool works from any CWD.
+    from pathlib import Path
+
+    expected = (
+        Path("src/mcp_server.py").resolve().parent.parent
+        / "docs"
+        / "prewritten_sql_statements.md"
+    )
+    assert mcp_server.PREWRITTEN_SQL_PATH == expected
+    assert expected.exists() and expected.is_file()
+    # and the tool actually reads from that resolved path
+    res = mcp_server.get_prewritten_sql_statements()
+    assert "statements" in res
+    assert len(res["statements"]) > 0

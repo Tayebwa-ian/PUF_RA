@@ -591,7 +591,7 @@ def evaluate_corpus(
     run: int = 1,
     beta: float = 2.0,
     precision_floor: Optional[float] = None,
-) -> list[tuple[int, float, bool, str, dict[str, Any]]]:
+) -> list[tuple[int, float, int, str, dict[str, Any]]]:
     """Evaluate relevance for all papers in the database (3-class decisions).
 
     Args:
@@ -615,8 +615,10 @@ def evaluate_corpus(
     Returns:
         List of 5-tuples ``(paper_id, score, is_relevant, relevance_class,
         details)`` where ``relevance_class`` is one of ``in-scope`` /
-        ``out-of-scope`` / ``hybrid`` (``is_relevant`` is the legacy binary
-        ``score >= threshold`` flag, kept for ``relevance_evals``).
+        ``out-of-scope`` / ``hybrid``. ``is_relevant`` is the binary KEPT flag:
+        1 iff ``relevance_class`` is ``in-scope`` or ``hybrid`` (the study's
+        positive class), else 0; it is written to ``papers.is_relevant`` and
+        ``relevance_evals.is_relevant``.
     """
     # Auto-derive the decision threshold from the human ground truth whenever it
     # exists; an explicit ``threshold`` still overrides the derivation (so the
@@ -637,14 +639,14 @@ def evaluate_corpus(
     if not components:
         return []
 
-    results: list[tuple[int, float, bool, str, dict[str, Any]]] = []
+    results: list[tuple[int, float, int, str, dict[str, Any]]] = []
     for comp in components:
         paper_id = comp["paper_id"]
         abstract = comp["abstract"]
         score = comp["score"]
 
-        is_relevant = score >= effective_threshold
         relevance_class = _classify(abstract, score, effective_threshold)
+        is_relevant = 1 if relevance_class in ("in-scope", "hybrid") else 0
         details = {
             "keyword_score": comp["keyword_score"],
             "bm25_score": comp["bm25_score"],
@@ -697,7 +699,7 @@ def evaluate_paper(
     keyword_weight: float = 0.4,
     bm25_weight: float = 0.6,
     threshold: float = 0.15,
-) -> tuple[float, bool, str, dict[str, Any]]:
+) -> tuple[float, int, str, dict[str, Any]]:
     """Evaluate relevance for a single paper (3-class decision, no writes).
 
     Args:
@@ -712,8 +714,9 @@ def evaluate_paper(
 
     Returns:
         4-tuple ``(score, is_relevant, relevance_class, details)`` where
-        ``relevance_class`` is ``in-scope`` / ``out-of-scope`` / ``hybrid`` and
-        ``is_relevant`` is the legacy binary ``score >= threshold`` flag.
+        ``relevance_class`` is ``in-scope`` / ``out-of-scope`` / ``hybrid``.
+        ``is_relevant`` is the binary KEPT flag: 1 iff ``relevance_class`` is
+        ``in-scope`` or ``hybrid`` (the study's positive class), else 0.
     """
     row = conn.execute(
         "SELECT abstract FROM papers WHERE id = ?", (paper_id,)
@@ -755,8 +758,8 @@ def evaluate_paper(
     else:
         score = keyword_weight * kw_score + bm25_weight * bm25_score
 
-    is_relevant = score >= threshold
     relevance_class = _classify(abstract, score, threshold)
+    is_relevant = 1 if relevance_class in ("in-scope", "hybrid") else 0
     details = {
         "keyword_score": kw_score,
         "bm25_score": bm25_score,

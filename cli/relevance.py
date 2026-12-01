@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
+from src.bootstrap_thresholds import bootstrap_threshold_stability
 from src.db import get_connection
 from src.relevance import (
     derive_threshold,
@@ -13,6 +15,8 @@ from src.relevance import (
     evaluate_paper,
     get_relevance_stats,
 )
+
+_STABILITY_CRITERIA = ("recall_beta", "f1", "youden")
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -119,6 +123,28 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     derive_parser.add_argument("--db", default="results.db", help="SQLite database path")
 
+    stability_parser = subparsers.add_parser(
+        "stability",
+        help="Bootstrap threshold stability analysis (stability diagnostic only — the threshold itself comes from a single derive_threshold sweep)",
+    )
+    stability_parser.add_argument(
+        "--method", choices=["keyword", "bm25", "hybrid", "embedding", "all"], default="all",
+        help="Baseline method(s) to bootstrap (embedding is offline: scores come from the paper_embeddings + topic_embeddings caches).",
+    )
+    stability_parser.add_argument(
+        "--criterion",
+        choices=["f1", "youden", "recall_beta"],
+        default="recall_beta",
+        help="Criterion passed to bootstrap_threshold_stability (all three criteria are computed per sample regardless).",
+    )
+    stability_parser.add_argument(
+        "--n", type=int, default=1000, help="bootstrap resamples (default 1000)"
+    )
+    stability_parser.add_argument(
+        "--json", action="store_true", help="Emit the full result dict as JSON instead of a table"
+    )
+    stability_parser.add_argument("--db", default="results.db", help="SQLite database path")
+
     return parser
 
 
@@ -221,6 +247,65 @@ def main(argv: list[str] | None = None) -> int:
                     "ground_truth_consensus at evaluation time; evaluate_corpus / "
                     "baseline read them directly, so there is nothing to "
                     "persist."
+                )
+
+    elif args.command == "stability":
+        methods = (
+            ["keyword", "bm25", "hybrid", "embedding"]
+            if args.method == "all" else [args.method]
+        )
+        with get_connection(args.db) as conn:
+            results = {}
+            for method in methods:
+                try:
+                    results[method] = bootstrap_threshold_stability(
+                        conn,
+                        method=method,
+                        criterion=args.criterion,
+                        n_bootstraps=args.n,
+                    )
+                except Exception as exc:
+                    if args.json:
+                        results[method] = {"error": str(exc)}
+                    else:
+                        print(f"  {method}: unavailable ({exc})")
+
+        if args.json:
+            payload = {}
+            for method, res in results.items():
+                if "error" in res:
+                    payload[method] = res
+                else:
+                    payload[method] = {
+                        "threshold_f1_distribution": res["threshold_f1_distribution"],
+                        "threshold_youden_distribution": res["threshold_youden_distribution"],
+                        "threshold_recall_beta_distribution": res["threshold_recall_beta_distribution"],
+                        "f1_threshold_ci_95": res["f1_threshold_ci_95"],
+                        "youden_threshold_ci_95": res["youden_threshold_ci_95"],
+                        "recall_beta_threshold_ci_95": res["recall_beta_threshold_ci_95"],
+                    }
+            print(json.dumps(payload, indent=2))
+            return 0
+
+        for method in methods:
+            res = results.get(method)
+            if not isinstance(res, dict) or "error" in res:
+                continue
+            print(f"{method}:")
+            for criterion in _STABILITY_CRITERIA:
+                dist = res.get(f"threshold_{criterion}_distribution", [])
+                ci = res.get(f"{criterion}_threshold_ci_95")
+                if not dist:
+                    print(f"  {criterion}: no samples")
+                    continue
+                ordered = sorted(dist)
+                median = ordered[len(ordered) // 2]
+                lo, hi = ci if ci else (None, None)
+                ci_txt = f"CI95=[{lo:.2f}, {hi:.2f}]" if ci else "CI95=n/a"
+                mnm = f"{min(dist):.2f}/{median:.2f}/{max(dist):.2f}"
+                print(
+                    f"  {criterion:<13} t={median:.2f}  {ci_txt}  "
+                    f"n={len(dist)}  min/median/max={mnm}"
                 )
 
     return 0

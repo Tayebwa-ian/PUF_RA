@@ -88,7 +88,7 @@ def test_keyword_score_relevant_paper():
     row = conn.execute("SELECT id FROM papers WHERE doi = ?", ("10.1/p1",)).fetchone()
     score, is_rel, rel_class, _ = evaluate_paper(conn, row["id"], threshold=0.1)
     assert score > 0
-    assert is_rel is True
+    assert is_rel == 1
     assert rel_class == "in-scope"
 
 
@@ -269,7 +269,7 @@ def test_fiber_paper_not_in_scope_via_fib():
     score, is_rel, rel_class, details = evaluate_paper(conn, row["id"], threshold=0.15)
     assert "fib" not in details["keyword_details"]["matched"]
     assert rel_class == "out-of-scope"
-    assert is_rel is False
+    assert is_rel == 0
     assert score < 0.15
     # the genuine FIB/delayering paper stays in-scope
     p3 = conn.execute("SELECT id FROM papers WHERE doi = ?", ("10.1/p3",)).fetchone()
@@ -294,6 +294,109 @@ def test_word_boundary_keeps_plural_inflections():
         "PUFs are lightweight hardware primitives evaluated in this survey paper."
     )
     assert "puf" in details2["matched"]
+
+
+# ---------------------------------------------------------------------------
+# is_relevant is the KEPT flag (in-scope union hybrid), not the raw cutoff
+# ---------------------------------------------------------------------------
+
+
+def test_is_relevant_is_kept_flag_physical_below_threshold():
+    """A physical-attack paper is KEPT (is_relevant=1, in-scope) even when
+    its score is below the threshold: _classify is signal-driven, so the
+    2-class flag must follow the 3-class decision, not ``score >= threshold``."""
+    conn = _make_db_with_papers([
+        {
+            "title": "FIB Circuit Edit",
+            "authors": "A",
+            "year": 2023,
+            "abstract": (
+                "FIB milling is used to modify a chip surface for a physical "
+                "security evaluation of a test device."
+            ),
+            "publication_title": "V",
+            "doi": "10.1/phys-low",
+            "keywords": "fib",
+        }
+    ])
+    pid = conn.execute(
+        "SELECT id FROM papers WHERE doi = ?", ("10.1/phys-low",)
+    ).fetchone()["id"]
+    threshold = 0.15
+    score, is_relevant, rel_class, _ = evaluate_paper(
+        conn, pid, method="keyword", threshold=threshold
+    )
+    # precondition that makes this the "kept despite below threshold" case
+    assert score < threshold
+    assert rel_class == "in-scope"
+    assert is_relevant == 1
+
+
+def test_is_relevant_is_kept_flag_ml_above_threshold():
+    """An ML-only paper is EXCLUDED (is_relevant=0, out-of-scope) even when
+    its score is above the threshold: the 3-class decision governs the flag."""
+    conn = _make_db_with_papers([
+        {
+            "title": "ML Attack on PUFs",
+            "authors": "B",
+            "year": 2022,
+            "abstract": (
+                "Machine learning attack and modeling attack on an arbiter puf, "
+                "ring oscillator puf, sram puf, and ro puf. A dnn predicts the "
+                "physical unclonable function responses."
+            ),
+            "publication_title": "V",
+            "doi": "10.1/ml-high",
+            "keywords": "ml",
+        }
+    ])
+    pid = conn.execute(
+        "SELECT id FROM papers WHERE doi = ?", ("10.1/ml-high",)
+    ).fetchone()["id"]
+    threshold = 0.05
+    score, is_relevant, rel_class, _ = evaluate_paper(
+        conn, pid, method="keyword", threshold=threshold
+    )
+    # precondition that makes this the "excluded despite above threshold" case
+    assert score > threshold
+    assert rel_class == "out-of-scope"
+    assert is_relevant == 0
+
+
+def test_is_relevant_neither_case_follows_score():
+    """A signal-free abstract (no physical, no ML signal) still uses the score
+    cutoff, so its kept flag tracks the threshold in both directions."""
+    conn = _make_db_with_papers([
+        {
+            "title": "PUF Type Survey",
+            "authors": "C",
+            "year": 2021,
+            "abstract": (
+                "A survey of ring oscillator, sram puf, and arbiter puf designs "
+                "in embedded hardware."
+            ),
+            "publication_title": "V",
+            "doi": "10.1/neither",
+            "keywords": "puf",
+        }
+    ])
+    pid = conn.execute(
+        "SELECT id FROM papers WHERE doi = ?", ("10.1/neither",)
+    ).fetchone()["id"]
+    # below threshold -> out-of-scope, not kept
+    score_lo, is_rel_lo, class_lo, _ = evaluate_paper(
+        conn, pid, method="keyword", threshold=0.15
+    )
+    assert score_lo < 0.15
+    assert class_lo == "out-of-scope"
+    assert is_rel_lo == 0
+    # above threshold -> in-scope, kept
+    score_hi, is_rel_hi, class_hi, _ = evaluate_paper(
+        conn, pid, method="keyword", threshold=0.05
+    )
+    assert score_hi > 0.05
+    assert class_hi == "in-scope"
+    assert is_rel_hi == 1
 
 
 # ---------------------------------------------------------------------------

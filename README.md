@@ -108,7 +108,7 @@ PUF_RA/
 │   └── evals/              # Eval JSONL (baselines + LLM prompts)
 ├── tests/                   # Unit tests
 ├── docs/                    # System documentation
-├── database_struct.sql      # Canonical SQLite schema (v2)
+├── database_struct.sql      # Canonical SQLite schema
 ├── requirements.txt
 ├── pyproject.toml
 └── README.md

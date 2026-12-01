@@ -58,6 +58,10 @@ PROTOCOL_VERSION = "2024-11-05"
 # Columns returned by the "summary" tools (list_papers / search_papers).
 SUMMARY_COLUMNS = "id, title, year, doi, publication_title"
 
+# docs/prewritten_sql_statements.md, resolved relative to this file so the tool
+# works from any CWD (src/mcp_server.py -> repo root = parent.parent).
+PREWRITTEN_SQL_PATH = Path(__file__).resolve().parent.parent / "docs" / "prewritten_sql_statements.md"
+
 
 # ---------------------------------------------------------------------------
 # Database path (module level so the tool signatures stay client friendly)
@@ -441,7 +445,7 @@ def get_prewritten_sql_statements(statement_name: Optional[str] = None) -> dict[
     Returns:
         Dict with either a specific statement or all statements.
     """
-    md_path = Path("/home/passwd/PUF_RA/docs/prewritten_sql_statements.md")
+    md_path = PREWRITTEN_SQL_PATH
     content = md_path.read_text(encoding="utf-8")
     
     if statement_name is None:
