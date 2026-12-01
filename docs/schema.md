@@ -275,6 +275,18 @@ Written by the MCP `store_analysis` tool (or `AnalysisClient.store`) and read vi
 
 Added (with `reference_lists`) by migration **v2**.
 
+### `topic_embeddings`
+| Column | Type | Constraints | Description |
+|---|---|---|---|
+| id | INTEGER | PK | Primary key |
+| topic_id | TEXT | NOT NULL | Stable slug for the study topic (e.g. `puf_physical_attack`) |
+| topic_text | TEXT | NOT NULL | Exact topic sentence (stored so text changes are detectable) |
+| model_name | TEXT | NOT NULL | Embedding model (e.g. `octen-embedding-8b`) |
+| embedding_vector | TEXT | NOT NULL | JSON array of floats (the topic embedding) |
+| computed_at | TEXT | NOT NULL | Last computation timestamp |
+
+**Composite UNIQUE constraint:** `(topic_id, model_name)` — one cached topic vector per topic/model. Added by migration **v8**. The embedding baseline encodes its study-topic sentence once and caches it here (JSON vector as TEXT, mirroring `paper_embeddings`); `src.embeddings.get_or_compute_topic_embedding` serves it without an API call on a hit whose `topic_text` matches (a text mismatch recomputes and updates in place, a miss computes and inserts), so threshold derivation and baseline exports run fully offline.
+
 ### Migration history (`schema_migrations`)
 | Version | Name | Adds |
 |---|---|---|
@@ -285,6 +297,7 @@ Added (with `reference_lists`) by migration **v2**.
 | 5 | `add_analysis_runs` | `analysis_runs` |
 | 6 | `add_paper_embeddings` | `paper_embeddings` table |
 | 7 | `add_evals_call_provenance` | `evals` per-call LLM provenance columns, `eval_runs.base_url`, `eval_runs.models_snapshot` |
+| 8 | `add_topic_embeddings` | `topic_embeddings` table |
 
 ## Index Recommendations
 

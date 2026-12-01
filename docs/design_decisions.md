@@ -307,3 +307,110 @@ it (no long delays).
 - A `RateLimitError`/`TimeoutError`/`URLError` from the final chain member is
   still re-raised to the caller (caught and treated as "move on"), but because the
   source is already in `throttled`, no further paper retries it.
+
+---
+
+## Decision 12: Cache the embedding-baseline topic vector (`topic_embeddings`, v8)
+
+**Context:** The embedding baseline scores each paper by cosine similarity to the
+study-topic sentence. Every threshold derivation and every `embedding` baseline
+export previously re-embedded that topic sentence through the Uni Passau
+`octen-embedding-8b` API, so *offline* re-derivation was impossible and each run
+consumed one (small) API call whose vector could drift slightly between runs.
+
+**Decision:** Cache the topic vector in a new `topic_embeddings` table (migration
+**v8**: `topic_id`, `topic_text`, `model_name`, `embedding_vector`, `computed_at`,
+`UNIQUE(topic_id, model_name)`), served by
+`src.embeddings.get_or_compute_topic_embedding(conn, topic_id, topic_text,
+model_name, api_key)`: a hit whose stored `topic_text` matches returns the vector
+with **no API call**; a mismatched-text hit is recomputed and updated in place; a
+miss is computed and inserted. `src.baselines.embedding_scores` routes through it
+(the dead live-compute path was deleted), and the embedding branch of
+`src.relevance.derive_threshold` benefits too. The backfill for
+`octen-embedding-8b` (4096-dim, one API call) is stored as
+`topic_id='puf_physical_attack'`.
+
+**Rationale:**
+- **Offline reproducibility.** Derivation and baseline export no longer require
+  the API or a network, so threshold sweeps and metrics can be recomputed anytime.
+- **Determinism.** The cosine scores are computed against a fixed, stored topic
+  vector, so re-derivations agree run to run.
+- **One-time cost.** The topic sentence is a study constant; it is embedded once
+  (per model) instead of on every run.
+
+**Consequences:**
+- A new schema table (`topic_embeddings`) and migration v8; the schema is now v8.
+- The cached vector is the *source of truth* for embedding scores; run 15's
+  stored scores (computed against a live topic vector before the cache was
+  backfilled) differ from a fresh recompute by up to ~0.02, which is why the
+  re-derived embedding threshold is `0.12` while run 15 was stored at `0.13`
+  (see `docs/runs_summary.md`).
+
+---
+
+## Decision 13: Run hygiene — delete superseded runs from `results.db`
+
+**Context:** `results.db` had accumulated baseline runs that were superseded by a
+later re-derivation, plus duplicated index runs, which made the run index
+confusing and the corpus of stored evals misleading.
+
+**Decision:** Delete the superseded runs from the database, keeping a full
+pre-deletion backup. Deleted on **2026-11-30**:
+- **Runs 1–4** — first full-corpus baselines derived under the *old*
+  max-F1 / Youden, in-scope-positive policy on the pre-correction gold;
+  superseded by runs 12–15 (recall-primary `recall_beta`, kept-positive).
+- **Runs 9–11** — duplicate index-4 lexical runs (keyword/BM25/hybrid) that
+  repeated run-5 content under the wrong repetition index.
+
+7 runs / 34,944 evals removed; the backup is `results.db.bak-20261130`. The
+remaining runs are 5–8 (LLM) and 12–15 (current baselines), 39,936 evals total.
+
+**Rationale:**
+- The canonical decision for any run lives in `evals` keyed by `eval_runs.id`;
+  keeping superseded baselines made it hard to tell which runs were current.
+- A pre-deletion backup preserves full reproducibility and provenance.
+
+**Consequences:**
+- The `eval_runs` id gaps (1–4, 9–11) are expected; see
+  `docs/runs_summary.md` for the full run index and the derivation provenance of
+  runs 12–15.
+- `results.db` is a local artifact (gitignored); the backup is likewise local.
+
+---
+
+## Decision 14: Gold-standard correction protocol (documented human–AI resolution + κ recomputation)
+
+**Context:** Ground-truth labels must be correct and *defensible*. A label recode
+changes the consensus distribution, the binary kept-positive mapping, every
+derived threshold, and every reported metric — so it cannot be silent.
+
+**Decision:** Any label recode on the gold set requires a documented
+**human–AI resolution** followed by **κ recomputation**. The protocol applied to
+papers 1135 and 1852 (recoded `hybrid` → `out-of-scope`, 2026-11-30) is:
+1. **Trigger** — a human–AI disagreement (here, the deterministic baselines'
+   ML-only branch already predicted `out-of-scope` despite above-threshold
+   scores).
+2. **Resolution** — request the model's *explanation of its label*; the human
+   reviewer (annotator A) studies it and reclassifies. Here A reclassified both
+   to `out-of-scope` (no physical-attack signal, purely ML/modelling).
+3. **Record** — the per-annotator rows in `ground_truth` (A = `out-of-scope`, B
+   = `hybrid`), and the consensus row metadata
+   (`consensus_label='out-of-scope'`, `n_agree=1`, `method='resolved'`, `notes`
+   describing the resolution).
+4. **Recompute** — recompute Cohen's κ from the per-annotator rows
+   (`src/eval_store._overall_kappa`) and re-derive thresholds / metrics on the
+   corrected gold.
+
+**Rationale:**
+- A recode is only as good as the documented reasoning behind it; the
+  model-explanation review makes the decision auditable rather than ad-hoc.
+- Recomputing κ keeps inter-rater agreement honest: the recode *introduced* the
+  two A/B disagreements (κ 1.0 → 0.9400), which is reported, not hidden.
+- B's labels are left as `hybrid` (documented residual disagreement); the
+  consensus follows the adjudication.
+
+**Consequences:**
+- Gold distribution moves 16/17/17 → 16/19/15 (31 kept / 19 out-of-scope); κ is
+  0.9400 post-correction. Downstream effects (thresholds, per-method metrics)
+  are recorded in `docs/runs_summary.md`, `docs/baseline_evaluation_results.md`,
+  and `docs/inter_rater_agreement.md`.

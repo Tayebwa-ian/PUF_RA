@@ -27,24 +27,70 @@ The ground truth consensus table contains 50 labeled papers with the following c
 - `out-of-scope`: ML/modeling attacks or other non-physical attacks
 - `hybrid`: Side-channel + ML attacks
 
-### Youden's J Criterion Justification
+The **post-correction** consensus distribution is 16 `in-scope` / 19 `out-of-scope` / 15 `hybrid` (papers 1135 and 1852 were recoded `hybrid` → `out-of-scope` on 2026-11-30; see `docs/inter_rater_agreement.md`).
 
-The **Youden's J criterion** (sensitivity + specificity - 1) was used for threshold derivation instead of max-F1 for the following reasons:
+### Selector: recall-primary F-β (β = 2), kept-positive mapping
 
-1. **Balance of False Positives and False Negatives**: In a literature screening context for a systematic review, both false positives (including irrelevant papers) and false negatives (missing relevant papers) have significant costs. Youden's J maximizes the sum of sensitivity (true positive rate) and specificity (true negative rate), providing a balanced threshold that minimizes both types of errors.
+The decision threshold is now derived with the **`recall_beta`** criterion — F-β with **β = 2.0**, i.e. recall is weighted four times more heavily than precision (F-β = (1+β²)·P·R / (β²·P + R)). This is a **recall-primary** choice: in a screening context the study prioritises *not missing* in-scope papers over maximising F1 or a Youden-style balanced cut-off. The binary positive class is **kept** = `in-scope` + `hybrid` (the papers the screen must keep) and the negative class is `out-of-scope`; `disagree` rows are skipped. A kept-gold paper predicted out-of-scope is a *miss*. `derive_threshold(conn, method, criterion="recall_beta", beta=2.0)` sweeps a 0.01-step grid covering `[0, 1]` **and** the observed score range against `ground_truth_consensus`.
 
-2. **Imbalanced Classes**: The ground truth consensus has 16 in-scope, 17 out-of-scope, and 17 hybrid papers. Youden's J is more robust to class imbalance than F1, which can be overly optimistic when one class dominates.
+> **Historical (superseded).** The earlier justification — Youden's J / max-F1 with the *0.62-style* embedding cut-off and positive = `in-scope` only — is **superseded** by the recall-primary kept-positive selector above and is retained only for provenance in the per-run table further down. Do not reuse those thresholds (0.22 / 0.52 / 0.55 / 0.62).
 
-3. **Screening Tool Optimization**: For a screening tool that will be used to filter a large corpus, maximizing the sum of true positive and true negative rates ensures that the tool is effective at both identifying relevant papers and excluding irrelevant ones.
+### Derived Thresholds (recall_beta, β = 2, kept-positive)
 
-### Derived Thresholds (Youden's J)
+Re-derived on the **corrected** gold (`derive_threshold(conn, method, criterion="recall_beta")`):
 
-- **keyword**: 0.2200
-- **bm25**: 0.5200
-- **hybrid**: 0.5500
-- **embedding (octen-embedding-8b)**: 0.62 (from project memory, derived from 50 ground truth consensus rows with positive = in-scope)
+- **keyword**: 0.15
+- **bm25**: 0.21
+- **hybrid**: 0.19
+- **embedding (octen-embedding-8b)**: 0.12 (run 15 was stored at 0.13, see `docs/runs_summary.md`)
+
+These are the values the current baselines (runs 12–15) were exported with, except the embedding run which remains at its run-time 0.13 (no re-run yet — see `docs/runs_summary.md`).
+
+### How the threshold is found: a single full-gold sweep
+
+The threshold is found by **one sweep over the entire 50-paper gold set** (the kept-positive mapping above). **Bootstrap does not find the threshold** — `src/bootstrap_thresholds.bootstrap_threshold_stability` is a **stability diagnostic only**: it resamples `ground_truth_consensus` with replacement (seed 42), re-runs the sweep per sample, and reports the resulting threshold distribution and its 95% CI. So the sweep *selects* the threshold; the bootstrap *measures how stable that selection is* under resampling of the 50 labels. The split is exact: single full-gold sweep = the threshold; bootstrap (n = 1000) = its confidence interval.
+
+### Bootstrap stability (95% CI, recall_beta, n = 1000, corrected gold)
+
+| method | threshold | 95% CI (bootstrap) |
+|---|---|---|
+| keyword | 0.15 | [0.15, 0.20] |
+| bm25 | 0.21 | [0.21, 0.41] |
+| hybrid | 0.19 | [0.19, 0.34] |
+| embedding | 0.12 | [0.12, 0.55] |
+
+The left edge of each CI equals the point estimate (the threshold is *downward-bounded* by the most-selective tie-break: resampling can only ever raise the optimum, never lower it below the selected value). The wide right edges for bm25/hybrid/embedding reflect how little a single kept-positive miss is worth under the recall-primary objective — bootstrap samples that drop one kept paper keep the full-keep recall at 1.0 and so push the threshold up.
+
+### Keep-all plateau and most-selective tie-break
+
+Under F-β with β = 2, keeping **all** kept-gold papers (recall = 1.0) is strongly favoured, so the objective is *flat* across every threshold that keeps all 31 kept-gold papers (only out-of-scope papers are being dropped, which barely moves F-β). The sweep runs **ascending** with a `>=` update, so on a flat argmax plateau the **largest (most selective) threshold wins** — it keeps every kept-gold paper while excluding the most out-of-scope papers the plateau allows. On the corrected gold the plateaus are:
+
+- **bm25**: flat on `[0.00, 0.21]` → most-selective **0.21**
+- **hybrid**: flat on `[0.00, 0.19]` → most-selective **0.19**
+- **embedding**: flat on `[0.00, 0.12]` → most-selective **0.12** (run 15's live topic vector placed the plateau end at 0.13)
+- **keyword**: **not** a keep-all plateau — its F-β rises to a unique strict maximum at **0.15** (its lowest kept-gold score is 0.1549, so the single point 0.15 is the unique optimum, not a tied end of a flat region)
+
+### Decision-level result on the corrected gold (runs 12–15 at their stored thresholds)
+
+At each baseline's run threshold, against the corrected gold (31 kept / 19 out-of-scope), all four methods are identical at the decision level:
+
+- **kept-recall** = 31/31 = **1.000** (no kept-gold paper missed)
+- **kept-precision** = 31/33 = **0.9394** (the two recoded papers 1135/1852 are now **false positives** — kept but out-of-scope)
+
+The **AUC (kept)** recompute on the corrected gold (vs. the pre-correction value in parentheses, which is what the task's "unchanged" claim referred to):
+
+| method | AUC (kept), corrected gold | (pre-correction) |
+|---|---|---|
+| keyword | 0.5713 | (0.509) |
+| bm25 | 0.6774 | (0.613) |
+| hybrid | 0.6367 | (0.569) |
+| embedding | 0.6638 | (0.658) |
+
+AUC is a rank statistic over all 50 gold papers, so moving the two recoded papers from the kept side to the out-of-scope side *does* change it (the pre-correction values were not invariant); the decision-level kept-recall/precision above are the invariant, threshold-relevant results.
 
 ## Binary Classification Focus
+
+> **Superseded mapping (historical).** This section states that `hybrid` is treated as *exclude* (positive = `in-scope` only). That was the **old** binary mapping used together with the max-F1 / Youden selector. The current policy is **kept-positive** (positive = `in-scope` + `hybrid`, negative = `out-of-scope`) with the recall-primary `recall_beta` selector — see the *Threshold Derivation Methodology* section above and `docs/relevance.md`. The `in-scope`-positive numbers further down in this document are historical and should not be reused.
 
 The ultimate goal of the literature screening process is a **binary classification problem**: whether to include or exclude a paper from the systematic review corpus.
 
@@ -65,6 +111,8 @@ The primary evaluation metrics for the screening tool are the binary metrics:
 - **AUC (in-scope)**: binary AUC measuring ability to rank in-scope papers higher than out-of-scope + hybrid papers
 
 ## Baseline Evaluation Results
+
+> **Historical (superseded).** The pre-correction, `in-scope`-positive results in this section (the metrics table under §Evaluation Metrics and the Run 1–4 blocks) are **historical** and **superseded** by the corrected-gold, kept-positive results in the *Threshold Derivation Methodology* section above (recall-primary `recall_beta` selector). Do not reuse the old `in-scope`-positive metrics or the old thresholds (0.22 / 0.52 / 0.55 / 0.62).
 
 ### Methods Evaluated
 
@@ -301,6 +349,6 @@ The following classification methods are stored in the `relevance_evals` table:
 
 The baseline evaluation demonstrates that all four methods (keyword, bm25, hybrid, embedding) achieve high accuracy (0.86-0.88) and strong Cohen's Kappa scores (0.79-0.82) against the 50 ground truth consensus papers. The deterministic methods (keyword, bm25, hybrid) show slightly better performance than the embedding method, with BM25 having the highest AUC (in-scope) at 0.7224.
 
-The use of Youden's J criterion for threshold derivation ensures a balanced approach that minimizes both false positives and false negatives, which is critical for a literature screening tool in a systematic review context.
+The threshold is now derived with the **`recall_beta`** criterion — recall-primary F-β (β = 2) with the most-selective tie-break on a tied plateau and a kept-positive mapping — which prioritizes not missing in-scope papers, the objective that is critical for a literature screening tool in a systematic review context; the earlier **Youden's J** / max-F1 criterion with the `in-scope`-positive mapping (thresholds 0.22 / 0.52 / 0.55 / 0.62) is **historical (superseded)** and retained only for provenance.
 
 All baseline evaluation results have been stored in the database and the comprehensive analysis has been documented with generated graphs for further reference.

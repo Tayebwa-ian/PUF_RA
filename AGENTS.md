@@ -41,7 +41,9 @@ evaluates is itself the object of study.
   Stratify ~30–50 papers across these; a second annotator labels too, and we
   report inter-rater agreement (Cohen's / Fleiss' κ).
 - **Baseline:** deterministic `src/relevance.py` (keyword + BM25); its decision
-  threshold is derived from ground truth (max-F1 / Youden), not a fixed `0.15`.
+  threshold is derived from ground truth with the recall-primary criterion `recall_beta`
+  (F-β, β=2; most-selective tie-break on a tied plateau); `0.15` only as the
+  no-ground-truth fallback.
 - **Methods compared:** baseline + an **embedding baseline (Uni Passau octen-embedding-8b API)** + **15 LLM
   configurations (5 prompts × 3 LLMs)**. LLMs are **configurable** via
   `config/eval_models.json` (open-source likely, others not ruled out); never
