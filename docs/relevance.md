@@ -110,7 +110,7 @@ Based on the **post-correction** 50 ground truth consensus rows (in-scope: 16, o
 
 The cosine similarity scores come from the paper's (title + abstract) embedding and the topic-sentence embedding (the topic vector is cached in `topic_embeddings`, so derivation is fully offline).
 
-**Recommendation:** Use the **`recall_beta` threshold of `0.12`** for the embedding baseline. The run currently stored (`embedding`, run 15) still uses its run-time value `0.13`, which differs because run 15 was exported against a live-computed topic vector before the `topic_embeddings` cache was backfilled; a re-derivation with the cached vector gives `0.12` (see `docs/runs_summary.md` for provenance; no re-run yet).
+**Recommendation:** Use the **`recall_beta` threshold of `0.12`** for the embedding baseline. The canonical stored run (`embedding`, run 16, 2026-12-02) uses exactly this value: it was exported against the cached `topic_embeddings` vector, which a re-derivation of the pre-cache run (run 15, superseded, t=0.13) moves 0.13 → 0.12 (see `docs/runs_summary.md` for provenance).
 
 > **Historical (superseded):** the earlier max-F1 / Youden's J threshold of `0.62` (positive = `in-scope` only) is superseded by the kept-positive `recall_beta` value above; the 0.56–0.64 CI belongs to that legacy in-scope-positive derivation and is retained only for provenance.
 

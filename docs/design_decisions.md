@@ -363,7 +363,9 @@ pre-deletion backup. Deleted on **2026-11-30**:
   repeated run-5 content under the wrong repetition index.
 
 7 runs / 34,944 evals removed; the backup is `results.db.bak-20261130`. The
-remaining runs are 5–8 (LLM) and 12–15 (current baselines), 39,936 evals total.
+remaining runs after that pass were 5–8 (LLM) and 12–15 (current baselines),
+39,936 evals total; the canonical embedding re-run (run 16, t=0.12) was added
+on 2026-12-02, bringing the database to 9 runs / 44,928 evals.
 
 **Rationale:**
 - The canonical decision for any run lives in `evals` keyed by `eval_runs.id`;

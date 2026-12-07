@@ -6,29 +6,50 @@ keyed by `evals.run_id = eval_runs.id` (see `docs/evaluation.md` §5). Baseline
 runs additionally record their decision threshold in the eval `rationale`
 string and in `relevance_evals.threshold` / `relevance_evals.details.threshold`.
 
-As of this revision the database holds **8 runs / 39,936 evals**: four LLM
-runs (ids 5–8) and the four current deterministic / embedding baselines
-(ids 12–15). Seven earlier runs (ids 1–4 and 9–11) were deleted during the
-run-hygiene pass on 2026-11-30 (see below); a pre-deletion backup is at
+As of this revision the database holds **9 runs / 44,928 evals**: four LLM
+runs (ids 5–8) and the five deterministic / embedding baselines (ids 12–16).
+Seven earlier runs (ids 1–4 and 9–11) were deleted during the run-hygiene pass
+on 2026-11-30 (see below); a pre-deletion backup is at
 `results.db.bak-20261130`.
 
-## Remaining runs
+## Run inventory
 
-| id | type | method / model | prompt_id | run_index | n_evals | threshold | in-scope / out-of-scope / hybrid | kept | what it is / why it exists |
-|---|---|---|---|---|---|---|---|---|---|
-| 5 | LLM | `gemma4-31b-it` | `p1` | 1 | 4,992 | — | 40 / 4,931 / 21 | 61 | LLM screening under study — zero-shot prompt (p1) on gemma4-31b-it |
-| 6 | LLM | `gemma4-31b-it` | `p4` | 1 | 4,992 | — | 44 / 4,927 / 21 | 65 | LLM screening under study — few-shot prompt (p4) on gemma4-31b-it |
-| 7 | LLM | `qwen38-27b` | `p1` | 1 | 4,992 | — | 28 / 4,946 / 18 | 46 | LLM screening under study — zero-shot prompt (p1) on qwen38-27b |
-| 8 | LLM | `qwen38-27b` | `p4` | 1 | 4,992 | — | 27 / 4,948 / 17 | 44 | LLM screening under study — few-shot prompt (p4) on qwen38-27b |
-| 12 | baseline | `baseline_keyword` / deterministic | `n/a` | 5 | 4,992 | 0.15 | 624 / 4,257 / 111 | 735 | Current deterministic **keyword** baseline (full corpus, run index 5) |
-| 13 | baseline | `baseline_bm25` / deterministic | `n/a` | 5 | 4,992 | 0.21 | 851 / 4,030 / 111 | 962 | Current deterministic **BM25** baseline (full corpus, run index 5) |
-| 14 | baseline | `baseline_hybrid` / deterministic | `n/a` | 5 | 4,992 | 0.19 | 757 / 4,124 / 111 | 868 | Current deterministic **hybrid** (0.4 keyword + 0.6 BM25) baseline |
-| 15 | baseline | `embedding` / octen-embedding-8b | `n/a` | 5 | 4,992 | 0.13 | 4,083 / 798 / 111 | 4,194 | Current **embedding** baseline (octen-embedding-8b cosine similarity) |
+| run id | method | model / prompt | threshold | run_index | AUC(kept) | notes |
+|---|---|---|---|---|---|---|
+| 5 | llm | `gemma4-31b-it` / `p1` | — | 1 | 0.9228 | LLM screening under study — zero-shot prompt (p1); replication 1 of ≥3, temperature 0 |
+| 6 | llm | `gemma4-31b-it` / `p4` | — | 1 | 0.9669 | LLM screening under study — few-shot prompt (p4); replication 1 of ≥3, temperature 0 |
+| 7 | llm | `qwen38-27b` / `p1` | — | 1 | 0.9864 | LLM screening under study — zero-shot prompt (p1); replication 1 of ≥3, temperature 0 |
+| 8 | llm | `qwen38-27b` / `p4` | — | 1 | 0.9898 | LLM screening under study — few-shot prompt (p4); replication 1 of ≥3, temperature 0 |
+| 12 | baseline_keyword | deterministic / n/a | 0.15 | 5 | 0.5713 | Current deterministic **keyword** baseline (full corpus, run batch 5) |
+| 13 | baseline_bm25 | deterministic / n/a | 0.21 | 5 | 0.6774 | Current deterministic **BM25** baseline (full corpus, run batch 5) |
+| 14 | baseline_hybrid | deterministic / n/a | 0.19 | 5 | 0.6367 | Current deterministic **hybrid** (0.4 keyword + 0.6 BM25) baseline |
+| 15 | embedding | octen-embedding-8b / n/a | 0.13 | 5 | 0.6638 | **Superseded provenance** embedding run — scored against the pre-drift live topic vector, cut at the pre-re-derivation threshold 0.13; kept for provenance, **not** the canonical embedding result |
+| 16 | embedding | octen-embedding-8b / n/a | 0.12 | 6 | 0.6808 | **Canonical** embedding baseline — current cached topic vector + re-derived threshold 0.12 (recall_beta sweep on the corrected gold) |
 
-* `kept` = `in-scope` + `hybrid` (the papers the screen must keep). The
-  3-class `hybrid` count is 111 across all four baselines because the `hybrid`
-  label is driven by the abstract's physical+ML signal match (word-boundary),
-  not by the score threshold.
+AUC(kept) is the rank-based ROC-AUC over the 50 gold papers with KEPT =
+in-scope ∪ hybrid as the positive class; it is computed over the continuous
+`evals.score`, not the threshold decision, and is reproducible via
+`docs/prewritten_sql_statements.md` (statement #9 tallies, #11 kept-binary P/R).
+
+### `run id` vs `run_index`
+
+These two numbers are different things and are often confused. The **run id**
+(`eval_runs.id`) is just the SQLite autoincrement label of the row — gaps exist
+because ids 1–4 and 9–11 were deleted earlier (see below) — and it is the
+canonical `eval_run_id` used to key `evals`. The **run_index** is the
+replication number of that exact (method, model, prompt, temperature)
+configuration — the thesis protocol's run-≥3 axis — and for the LLM rows it is
+the replication number (currently 1; replications 2–3 are planned/deferred).
+The baseline rows' run_index values (5, and 6 for run 16) are historical batch
+labels from the `--run` CLI flag; baselines are deterministic and run once, so
+the index carries no replication meaning there.
+
+* `kept` = `in-scope` + `hybrid` (the papers the screen must keep). Whole-corpus
+  kept counts: LLM 61/65/46/44 (runs 5–8), keyword 735, bm25 962, hybrid 868,
+  embedding 4,194 (run 15) / 4,256 (run 16). The 3-class `hybrid` count is 111
+  across all four lexical/embedding baselines because the `hybrid` label is
+  driven by the abstract's physical+ML signal match (word-boundary), not by the
+  score threshold.
 * Baseline thresholds are the values each run was exported with (recorded in the
   eval rationale). See *Derivation provenance* below for how they were derived
   and what a re-derivation on the corrected gold yields.
@@ -40,7 +61,7 @@ run-hygiene pass (7 runs, 34,944 evals):
 
 - **Runs 1–4** — the first full-corpus baseline export, derived under the
   *old* threshold policy (max-F1 / Youden, positive = `in-scope`) on the
-  *pre-correction* ground truth. Superseded by runs 12–15, which were
+  *pre-correction* ground truth. Superseded by runs 12–16, which were
   re-derived under the current recall-primary (`recall_beta`, kept-positive)
   policy.
 - **Runs 9–11** — duplicate index-4 lexical runs (keyword/BM25/hybrid) that
@@ -50,7 +71,36 @@ run-hygiene pass (7 runs, 34,944 evals):
 A pre-deletion backup of the full database is preserved at
 `results.db.bak-20261130`. The deletion and the gold-standard correction that
 followed (papers 1135 and 1852 recoded, see `docs/inter_rater_agreement.md`)
-both occurred on 2026-11-30.
+both occurred on 2026-11-30. The `eval_runs` id gaps (1–4 and 9–11) are the
+expected residue of that pass.
+
+## Provenance — the two embedding runs (15 and 16)
+
+**Run 15** (2026-11-30, threshold 0.13) was exported against the **live-computed**
+topic vector at that moment, before the `topic_embeddings` cache existed (the
+cache was backfilled 2026-12-01) and before the gold-standard correction
+re-derived the threshold. It was the first canonical embedding baseline.
+
+**Run 16** (2026-12-02, threshold 0.12) is the **canonical, reproducible**
+embedding baseline: it scores the corpus against the **cached** topic vector in
+`topic_embeddings` (a stored hit, no API call) and cuts at the threshold
+re-derived by the single `recall_beta` sweep (β=2, kept-positive) on the
+corrected gold.
+
+The topic-vector drift between run 15's live vector and the cached vector
+(cosine difference ≤ ~0.02 on the per-paper scores) is what moved the
+re-derived threshold 0.13 → 0.12 (it is **not** caused by the gold recode — a
+pre-correction recompute with the current cached scores also yields 0.12; with
+the current scores the kept-positive minimum is 0.1279, paper 442, so the
+most-selective tied optimum sits at 0.12). On the full corpus the drift flips
+the kept decision for **62 of 4,992** papers (kept 4,194 → 4,256) and shifts
+AUC(kept) 0.6638 → 0.6808; **none** of the flips falls within the 50
+ground-truth rows, so the kept decision-level numbers (P/R/F1) are identical
+for both runs: 0.9394 / 1.000 / 0.96875.
+
+**Convention:** when a document references "the embedding baseline" as a single
+method, it refers to **run 16** (t=0.12, AUC(kept) 0.6808). Run 15 is retained
+solely for provenance and must be cited as superseded.
 
 ## Derivation provenance
 
@@ -69,33 +119,35 @@ re-derivation of the threshold on the **corrected** gold
 | embedding | 0.13 | 0.12 | changed |
 
 - The three **lexical** methods are fully invariant to the gold correction:
-  their 0.15 / 0.21 / 0.19 are unchanged, so runs 12–14 remain valid.
-- The **embedding** threshold moves 0.13 → 0.12 on re-derivation. This is
-  *not* caused by the gold recode (a pre-correction recompute with the current
-  scores also yields 0.12); it comes from re-deriving with the newly-cached
-  `topic_embeddings` vector (backfilled 2026-12-01), whose cosine scores differ
-  from run-15's live-computed ones by up to ~0.02. With the current scores the
-  kept-positive minimum is 0.1279 (paper 442), so the most-selective tied
-  optimum sits at 0.12.
-- **No re-run yet**, per user instruction. Run 15 remains valid at its stored
-  threshold 0.13; the corrected value (0.12) is recorded here for provenance
-  only. A future re-export would use the re-derived values above.
+  their 0.15 / 0.21 / 0.19 are unchanged, so runs 12–14 remain valid as-is.
+- The **embedding** threshold moves 0.13 → 0.12 on re-derivation (see the
+  *two embedding runs* note above). The re-run at the re-derived threshold was
+  executed on 2026-12-02 as **run 16**, which is now canonical; run 15 remains
+  in the DB as superseded provenance.
 
-## Decision-level results (corrected gold, runs 12–15 at their stored thresholds)
+Bootstrap 95% CIs on the derived thresholds (n=1000, stability diagnostic —
+the bootstrap does not re-select the threshold, see
+`docs/relevance.md` *Bootstrapping for Threshold Stability*): keyword
+[0.15, 0.20], bm25 [0.21, 0.41], hybrid [0.19, 0.34], embedding [0.12, 0.55].
+
+## Decision-level results (corrected gold, all five baselines at their derived thresholds)
 
 Evaluated against the corrected gold (31 kept / 19 out-of-scope) at each
-baseline's run threshold, all four methods are identical at the decision level:
+baseline's derived threshold (0.15 / 0.21 / 0.19 / 0.13 for runs 12–15 and
+0.12 for run 16), all baselines are identical at the decision level:
 
 - **kept-recall** = 31/31 = **1.000** (no kept-gold paper missed)
 - **kept-precision** = 31/33 = **0.9394** (papers 1135 and 1852, recoded
   `out-of-scope` on 2026-11-30, are the two false positives — kept but out-of-scope)
+- **kept-F1** = **0.96875**
 
 | method | AUC (kept), corrected gold | (pre-correction) |
 |---|---|---|
 | keyword | 0.5713 | (0.509) |
 | bm25 | 0.6774 | (0.613) |
 | hybrid | 0.6367 | (0.569) |
-| embedding | 0.6638 | (0.658) |
+| embedding — run 16, t=0.12 (canonical) | 0.6808 | (0.658) |
+| embedding — run 15, t=0.13 (superseded, provenance) | 0.6638 | (0.658) |
 
 AUC is a rank statistic over all 50 gold papers, so moving the two recoded
 papers from the kept side to the out-of-scope side changes it; the

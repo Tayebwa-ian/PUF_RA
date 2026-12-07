@@ -131,7 +131,7 @@ FROM eval_runs
 ORDER BY id;
 ```
 
-**Expected Output**: 8 rows — the 8 remaining runs: ids 5-8 = LLM (gemma4-31b-it & qwen38-27b × prompts p1 & p4), ids 12-15 = baselines (keyword, bm25, hybrid, embedding). LLM rows carry a base_url; baseline rows have base_url NULL.
+**Expected Output**: 9 rows — the 9 remaining runs: ids 5-8 = LLM (gemma4-31b-it & qwen38-27b × prompts p1 & p4, run_index 1), ids 12-14 = lexical baselines (keyword, bm25, hybrid, run_index 5), ids 15-16 = embedding (run 15 = superseded t=0.13 provenance run, run_index 5; run 16 = canonical t=0.12 run, run_index 6). LLM rows carry a base_url; baseline rows have base_url NULL.
 
 ## 9. Per-Run Decision Tallies
 
@@ -150,7 +150,7 @@ FROM evals e JOIN eval_runs r ON r.id=e.run_id
 GROUP BY e.run_id, r.method ORDER BY e.run_id;
 ```
 
-**Expected Output**: 8 rows, one per run; `n_evals` = 4992 each. Baseline kept totals: keyword 735, bm25 962, hybrid 868, embedding 4194. LLM runs keep far fewer (kept 61/65/46/44).
+**Expected Output**: 9 rows, one per run; `n_evals` = 4992 each. Baseline kept totals: keyword 735, bm25 962, hybrid 868, embedding 4194 (run 15, superseded) / 4256 (run 16, canonical). LLM runs keep far fewer (kept 61/65/46/44).
 
 ## 10. Per-Run Gold 3-Class Confusion
 
@@ -164,7 +164,7 @@ GROUP BY e.run_id, c.consensus_label, e.decision
 ORDER BY e.run_id, c.consensus_label, e.decision;
 ```
 
-**Expected Output**: Per-run 3×3 confusion over the 50 gold papers (49 non-empty cells total across the 8 runs). Rows are (run_id, gold, pred, n); a run's gold-kept cells sum to 31 (16 in-scope + 15 hybrid) and gold out-of-scope to 19.
+**Expected Output**: Per-run 3×3 confusion over the 50 gold papers (55 non-empty cells total across the 9 runs; runs 15 and 16 have identical gold cells). Rows are (run_id, gold, pred, n); a run's gold-kept cells sum to 31 (16 in-scope + 15 hybrid) and gold out-of-scope to 19.
 
 ## 11. Per-Run Kept-Binary 2×2 (P/R/F1)
 
@@ -188,7 +188,7 @@ WHERE c.consensus_label != 'disagree'
 GROUP BY e.run_id ORDER BY e.run_id;
 ```
 
-**Expected Output**: 8 rows (run_id, tp, fp, fn, tn, precision, recall). Baseline runs (12-15) all show tp=31, fp=2, fn=0, tn=17 → kept-precision 31/33 = 0.9394, kept-recall 31/31 = 1.0000. LLM runs (5-8) trade recall for precision (e.g. run 5: precision 0.963, recall 0.8387).
+**Expected Output**: 9 rows (run_id, tp, fp, fn, tn, precision, recall). Baseline runs (12-16) all show tp=31, fp=2, fn=0, tn=17 → kept-precision 31/33 = 0.9394, kept-recall 31/31 = 1.0000. LLM runs (5-8) trade recall for precision (e.g. run 5: precision 0.963, recall 0.8387).
 
 ## 12. Kept Funnel
 
@@ -203,7 +203,7 @@ FROM evals e LEFT JOIN ground_truth_consensus c ON c.paper_id=e.paper_id
 GROUP BY e.run_id ORDER BY e.run_id;
 ```
 
-**Expected Output**: 8 rows (run_id, kept, gold_kept, tp). `kept` is the whole-corpus kept count (matches #9 n_kept: 735/962/868/4194 for baselines, 61/65/46/44 for LLM); `gold_kept` = 31 every row (the 31 gold-kept papers, LEFT JOIN keeps non-gold rows with c NULL); `tp` = gold overlap (31 for all four baselines, 26/26/24/25 for LLM).
+**Expected Output**: 9 rows (run_id, kept, gold_kept, tp). `kept` is the whole-corpus kept count (matches #9 n_kept: 735/962/868/4194 (run 15) / 4256 (run 16) for the baselines, 61/65/46/44 for LLM); `gold_kept` = 31 every row (the 31 gold-kept papers, LEFT JOIN keeps non-gold rows with c NULL); `tp` = gold overlap (31 for all five baseline runs, 26/26/24/25 for LLM).
 
 ## 13. Cross-Run Pairwise Kept Agreement
 
@@ -219,7 +219,7 @@ WHERE a.run_id < b.run_id
 GROUP BY a.run_id, b.run_id ORDER BY 1,2;
 ```
 
-**Expected Output**: 28 rows (8 choose 2 pairs), `n` = 4992 each. Baseline-vs-baseline pairs agree ~0.95-0.98 (13↔14 = 0.9812); LLM pairs ~0.996-0.999; LLM-vs-embedding pairs agree lowest (~0.17, since embedding keeps 4194 papers).
+**Expected Output**: 36 rows (9 choose 2 pairs), `n` = 4992 each. Baseline-vs-baseline pairs agree ~0.95-0.98 (13↔14 = 0.9812); LLM-vs-LLM pairs ~0.996-0.999; LLM-vs-embedding pairs agree lowest (~0.156-0.171, since the embedding runs keep 4194/4256 papers); lexical-vs-embedding ~0.29-0.35; the two embedding runs agree with each other at 15↔16 = 0.9876 (only 62 kept-decision flips between them).
 
 ## 14. Gold Consensus Label Distribution
 
@@ -295,4 +295,4 @@ UNION ALL SELECT 'ground_truth_consensus', COUNT(*) FROM ground_truth_consensus;
 SELECT version, name FROM schema_migrations ORDER BY version;
 ```
 
-**Expected Output**: Counts block (5 rows): papers 4992, evals 39936, eval_runs 8, ground_truth 100 (2 annotators × 50), ground_truth_consensus 50. Migrations block: 8 rows, versions 1..8 (notes column → reference_lists/runs/pdf → reference status → relevance_class → analysis_runs → paper_embeddings → evals call provenance → topic_embeddings).
+**Expected Output**: Counts block (5 rows): papers 4992, evals 44928, eval_runs 9, ground_truth 100 (2 annotators × 50), ground_truth_consensus 50. Migrations block: 8 rows, versions 1..8 (notes column → reference_lists/runs/pdf → reference status → relevance_class → analysis_runs → paper_embeddings → evals call provenance → topic_embeddings).
