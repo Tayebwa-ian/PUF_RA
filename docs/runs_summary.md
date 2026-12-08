@@ -6,30 +6,49 @@ keyed by `evals.run_id = eval_runs.id` (see `docs/evaluation.md` §5). Baseline
 runs additionally record their decision threshold in the eval `rationale`
 string and in `relevance_evals.threshold` / `relevance_evals.details.threshold`.
 
-As of this revision the database holds **9 runs / 44,928 evals**: four LLM
-runs (ids 5–8) and the five deterministic / embedding baselines (ids 12–16).
+As of this revision the database holds **15 runs / 74,880 evals**: ten LLM
+runs (ids 5–8 and 17–22) and the five deterministic / embedding baselines (ids 12–16).
 Seven earlier runs (ids 1–4 and 9–11) were deleted during the run-hygiene pass
 on 2026-11-30 (see below); a pre-deletion backup is at
 `results.db.bak-20261130`.
 
 ## Run inventory
 
-| run id | method | model / prompt | threshold | run_index | AUC(kept) | notes |
-|---|---|---|---|---|---|---|
-| 5 | llm | `gemma4-31b-it` / `p1` | — | 1 | 0.9228 | LLM screening under study — zero-shot prompt (p1); replication 1 of ≥3, temperature 0 |
-| 6 | llm | `gemma4-31b-it` / `p4` | — | 1 | 0.9669 | LLM screening under study — few-shot prompt (p4); replication 1 of ≥3, temperature 0 |
-| 7 | llm | `qwen38-27b` / `p1` | — | 1 | 0.9864 | LLM screening under study — zero-shot prompt (p1); replication 1 of ≥3, temperature 0 |
-| 8 | llm | `qwen38-27b` / `p4` | — | 1 | 0.9898 | LLM screening under study — few-shot prompt (p4); replication 1 of ≥3, temperature 0 |
-| 12 | baseline_keyword | deterministic / n/a | 0.15 | 5 | 0.5713 | Current deterministic **keyword** baseline (full corpus, run batch 5) |
-| 13 | baseline_bm25 | deterministic / n/a | 0.21 | 5 | 0.6774 | Current deterministic **BM25** baseline (full corpus, run batch 5) |
-| 14 | baseline_hybrid | deterministic / n/a | 0.19 | 5 | 0.6367 | Current deterministic **hybrid** (0.4 keyword + 0.6 BM25) baseline |
-| 15 | embedding | octen-embedding-8b / n/a | 0.13 | 5 | 0.6638 | **Superseded provenance** embedding run — scored against the pre-drift live topic vector, cut at the pre-re-derivation threshold 0.13; kept for provenance, **not** the canonical embedding result |
-| 16 | embedding | octen-embedding-8b / n/a | 0.12 | 6 | 0.6808 | **Canonical** embedding baseline — current cached topic vector + re-derived threshold 0.12 (recall_beta sweep on the corrected gold) |
+| run id | method | model / prompt | threshold | run_index | AUC(kept) | kept P | kept R | kept F1 | notes |
+|---|---|---|---|---|---|---|---|---|---|
+| 5 | llm | `gemma4-31b-it` / `p1` | — | 1 | 0.9228 | 0.9630 | 0.8387 | 0.8966 | LLM screening under study — zero-shot prompt (p1); replication 1 of ≥3, temperature 0 |
+| 6 | llm | `gemma4-31b-it` / `p4` | — | 1 | 0.9669 | 0.9630 | 0.8387 | 0.8966 | LLM screening under study — few-shot prompt (p4); replication 1 of ≥3, temperature 0 |
+| 7 | llm | `qwen38-27b` / `p1` | — | 1 | 0.9864 | 0.9600 | 0.7742 | 0.8571 | LLM screening under study — zero-shot prompt (p1); replication 1 of ≥3, temperature 0 |
+| 8 | llm | `qwen38-27b` / `p4` | — | 1 | 0.9898 | 0.9615 | 0.8065 | 0.8772 | LLM screening under study — few-shot prompt (p4); replication 1 of ≥3, temperature 0 |
+| 17 | llm | `gemma4-31b-it` / `p2` | — | 1 | 0.9228 | 0.9630 | 0.8387 | 0.8966 | LLM screening under study — zero-shot + CoT (JSON-only) prompt (p2); replication 1 of ≥3, temperature 0 |
+| 18 | llm | `qwen38-27b` / `p2` | — | 1 | 0.9890 | 0.9615 | 0.8065 | 0.8772 | LLM screening under study — zero-shot + CoT (JSON-only) prompt (p2); replication 1 of ≥3, temperature 0 |
+| 19 | llm | `gemma4-31b-it` / `p3` | — | 1 | 0.9389 | 0.9630 | 0.8387 | 0.8966 | LLM screening under study — explicit-CoT `<thinking>` prompt (p3); replication 1 of ≥3, temperature 0 |
+| 20 | llm | `gemma4-31b-it` / `p5` | — | 1 | 0.9457 | 0.9630 | 0.8387 | 0.8966 | LLM screening under study — few-shot + CoT prompt (p5); replication 1 of ≥3, temperature 0 |
+| 21 | llm | `qwen38-27b` / `p3` | — | 1 | 0.9898 | 0.9615 | 0.8065 | 0.8772 | LLM screening under study — explicit-CoT `<thinking>` prompt (p3); replication 1 of ≥3, temperature 0 |
+| 22 | llm | `qwen38-27b` / `p5` | — | 1 | 0.9694 | 0.9615 | 0.8065 | 0.8772 | LLM screening under study — few-shot + CoT prompt (p5); replication 1 of ≥3, temperature 0 |
+| 12 | baseline_keyword | deterministic / n/a | 0.15 | 5 | 0.5713 | 0.9394 | 1.0000 | 0.9688 | Current deterministic **keyword** baseline (full corpus, run batch 5) |
+| 13 | baseline_bm25 | deterministic / n/a | 0.21 | 5 | 0.6774 | 0.9394 | 1.0000 | 0.9688 | Current deterministic **BM25** baseline (full corpus, run batch 5) |
+| 14 | baseline_hybrid | deterministic / n/a | 0.19 | 5 | 0.6367 | 0.9394 | 1.0000 | 0.9688 | Current deterministic **hybrid** (0.4 keyword + 0.6 BM25) baseline |
+| 15 | embedding | octen-embedding-8b / n/a | 0.13 | 5 | 0.6638 | 0.9394 | 1.0000 | 0.9688 | **Superseded provenance** embedding run — scored against the pre-drift live topic vector, cut at the pre-re-derivation threshold 0.13; kept for provenance, **not** the canonical embedding result |
+| 16 | embedding | octen-embedding-8b / n/a | 0.12 | 6 | 0.6808 | 0.9394 | 1.0000 | 0.9688 | **Canonical** embedding baseline — current cached topic vector + re-derived threshold 0.12 (recall_beta sweep on the corrected gold) |
+| — | llm | `qwen-agentworld-35b-a3b` / `p1` | — | — | — | — | — | — | **not yet run (deferred)** — third model |
+| — | llm | `qwen-agentworld-35b-a3b` / `p2` | — | — | — | — | — | — | **not yet run (deferred)** — third model |
+| — | llm | `qwen-agentworld-35b-a3b` / `p3` | — | — | — | — | — | — | **not yet run (deferred)** — third model |
+| — | llm | `qwen-agentworld-35b-a3b` / `p4` | — | — | — | — | — | — | **not yet run (deferred)** — third model |
+| — | llm | `qwen-agentworld-35b-a3b` / `p5` | — | — | — | — | — | — | **not yet run (deferred)** — third model |
 
 AUC(kept) is the rank-based ROC-AUC over the 50 gold papers with KEPT =
 in-scope ∪ hybrid as the positive class; it is computed over the continuous
 `evals.score`, not the threshold decision, and is reproducible via
 `docs/prewritten_sql_statements.md` (statement #9 tallies, #11 kept-binary P/R).
+
+**Grid status (2026-12-08):** the **2-model LLM grid — 10 runs, prompts p1–p5 ×
+`gemma4-31b-it` & `qwen38-27b` — is complete at replication 1** (runs 5–8 and
+17–22 above). The third model, `qwen-agentworld-35b-a3b` (the deferred rows in the
+table), has no runs yet, and replications 2–3 required by the run-≥3 protocol are
+planned for the 10 completed cells (and the 5 deferred ones once they run); the full
+15-configuration grid is therefore **not** complete.
+Per-model and per-prompt classification analysis (confusion matrices, cross-model agreement, hard cases, insights): `docs/llm_classification_analysis.md`.
 
 ### `run id` vs `run_index`
 
@@ -39,14 +58,15 @@ because ids 1–4 and 9–11 were deleted earlier (see below) — and it is the
 canonical `eval_run_id` used to key `evals`. The **run_index** is the
 replication number of that exact (method, model, prompt, temperature)
 configuration — the thesis protocol's run-≥3 axis — and for the LLM rows it is
-the replication number (currently 1; replications 2–3 are planned/deferred).
+the replication number (currently 1; replications 2–3 are planned (run-≥3 protocol)).
 The baseline rows' run_index values (5, and 6 for run 16) are historical batch
 labels from the `--run` CLI flag; baselines are deterministic and run once, so
 the index carries no replication meaning there.
 
 * `kept` = `in-scope` + `hybrid` (the papers the screen must keep). Whole-corpus
-  kept counts: LLM 61/65/46/44 (runs 5–8), keyword 735, bm25 962, hybrid 868,
-  embedding 4,194 (run 15) / 4,256 (run 16). The 3-class `hybrid` count is 111
+  kept counts: LLM 61/65/46/44 (runs 5–8) / 66/47/62/59/46/46 (runs 17–22),
+  keyword 735, bm25 962, hybrid 868, embedding 4,194 (run 15) / 4,256 (run 16).
+  The 3-class `hybrid` count is 111
   across all four lexical/embedding baselines because the `hybrid` label is
   driven by the abstract's physical+ML signal match (word-boundary), not by the
   score threshold.
@@ -137,8 +157,10 @@ baseline's derived threshold (0.15 / 0.21 / 0.19 / 0.13 for runs 12–15 and
 0.12 for run 16), all baselines are identical at the decision level:
 
 - **kept-recall** = 31/31 = **1.000** (no kept-gold paper missed)
-- **kept-precision** = 31/33 = **0.9394** (papers 1135 and 1852, recoded
-  `out-of-scope` on 2026-11-30, are the two false positives — kept but out-of-scope)
+- **kept-precision** = 31/33 = **0.9394** (the two false positives are papers
+  1062 and 1442, both predicted `hybrid` — kept but out-of-scope. The 2026-11-30
+  recoding of 1135/1852 to `out-of-scope` is separate: the baselines correctly
+  exclude both, so they are not false positives here)
 - **kept-F1** = **0.96875**
 
 | method | AUC (kept), corrected gold | (pre-correction) |
