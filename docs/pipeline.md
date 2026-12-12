@@ -190,7 +190,7 @@ See `database_struct.sql` for the canonical schema. Key tables:
 - Snowball parameters are **CLI flags**, not a config file (`--depth`, `--max-refs`, `--source`, `--direction`, `--delay`, `--max-api-calls`, `--harvest-only` / `--resolve-only`, `--no-alternate`); there is no `config/snowball.yaml`
 - `config/prompts.py` — the five screening prompts (p1 zero-shot, p2 zero-shot+CoT, p3 explicit-CoT, p4 few-shot, p5 few-shot+CoT)
 - `config/eval_models.json` — registry of the 3 LLMs used for the 5×3 (15-configuration) evaluation grid (configurable, no hard-coded ids)
-- API keys are passed via CLI arguments (not stored in repo)
+- API keys are passed via CLI arguments or the named env vars (e.g. `LLM_API_KEY`); never stored in the repo
 
 ## Error Handling
 

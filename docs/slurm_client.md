@@ -5,8 +5,9 @@ A model-agnostic screening-client job for **FAITH-HPC-hosted vLLM models** (firs
 `gpt-oss-120b` on a user-hosted vLLM; any OpenAI-compatible model works). One
 co-located GPU job starts the user's existing vLLM image on a compute node and runs
 the screening client against `http://localhost:PORT/v1` — **no SSH tunnel**
-(Apptainer shares the host network namespace). Checkpoint/resume uses the shared slim
-DB (`screening.db` on `/shared`); the **JSONL is the deliverable**, ingested locally. This design is recorded as Decision 16 in `docs/design_decisions.md`.
+(Apptainer shares the host network namespace). Checkpoint/resume uses the committed slim corpus DB (`data/corpus/screening.db`,
+shipped in the clone; checkpointed in place on `/shared`); the **JSONL is the
+deliverable**, ingested locally. This design is recorded as Decision 16 in `docs/design_decisions.md`.
 
 ## Prerequisites
 - FAITH access + account. Find your account:

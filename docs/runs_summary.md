@@ -48,9 +48,10 @@ in-scope ∪ hybrid as the positive class; it is computed over the continuous
 `gpt-oss-120b`, `nemotron-3-super`, `mistral-small-4` × p1–p5, served by a user
 vLLM via the co-located Apptainer job (`docs/slurm_client.md`, Decision 16). The
 deferred third grid model `qwen-agentworld-35b-a3b` (the deferred rows in the table)
-has no runs yet, and replications 2–3 required by the run-≥3 protocol remain
-planned for the completed cells; the full 15-configuration grid is therefore **not**
-complete. After the 15 HPC runs land, `results.db` holds **5 models × 5 prompts =
+has no runs yet; full replications 2–3 of the grid are **superseded** by
+Decision 15 (budget-aware stratified human-review sampling with LLM-consensus
+labels replaces the run-≥3 replication program); the full 15-configuration
+grid is therefore **not** complete. After the 15 HPC runs land, `results.db` holds **5 models × 5 prompts =
 25 LLM runs (10 existing + 15 new) + 5 baselines**, and the **5 family-distinct
 raters of Decision 15 are in place** (Qwen, Gemma, OpenAI, NVIDIA, Mistral).
 Per-model and per-prompt classification analysis (confusion matrices, cross-model agreement, hard cases, insights): `docs/llm_classification_analysis.md`.
@@ -63,7 +64,8 @@ because ids 1–4 and 9–11 were deleted earlier (see below) — and it is the
 canonical `eval_run_id` used to key `evals`. The **run_index** is the
 replication number of that exact (method, model, prompt, temperature)
 configuration — the thesis protocol's run-≥3 axis — and for the LLM rows it is
-the replication number (currently 1; replications 2–3 are planned (run-≥3 protocol)).
+the replication number (currently 1; the run-≥3 replication program was
+superseded by Decision 15, so no further replications are planned).
 The baseline rows' run_index values (5, and 6 for run 16) are historical batch
 labels from the `--run` CLI flag; baselines are deterministic and run once, so
 the index carries no replication meaning there.
