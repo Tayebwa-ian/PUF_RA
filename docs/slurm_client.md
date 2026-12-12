@@ -51,19 +51,37 @@ apptainer build /shared/$USER/jobs/puf/puf.sif buildkit:.
 ```
 PAPER_LIMIT=5 PROMPTS="p1" sbatch cluster/screen_model.sbatch
 ```
-Expect 1 job, ~10–25 min (mostly vLLM model load); the log shows 5 lines of JSONL. Check:
-```
-squeue --me
-cat /shared/$USER/jobs/logs/puf-screen_<jobid>.out
-```
+Expect 1 job, ~5–30 min (mostly vLLM model load; faster with a warm HF cache /
+torch-compile cache). Watch it live — the job prints timestamped lines to its
+`.out` file, and each prompt's full client output (the per-paper
+`Paper N: <decision> (conf=...)` lines) is teed to its own log:
+
+    tail -f /shared/$USER/jobs/logs/puf-screen_<jobid>.out
+    tail -f /shared/$USER/jobs/logs/screen_gpt-oss-120b_p1_1.log
+
+**Done =** `squeue --me` no longer lists the job AND the `.out` ends with
+`SCREENING DONE model=gpt-oss-120b prompts=p1` followed by `JOB END (exit 0)`,
+AND the JSONL has 5 lines:
+
+    wc -l /shared/$USER/jobs/results/gpt-oss-120b/llm_gpt-oss-120b_p1_1.jsonl
 
 ## Step D — full run (login node)
 ```
 sbatch cluster/screen_model.sbatch
 ```
 Defaults: all 5 prompts, full 4992-paper corpus, concurrency 64. Expected wall time:
-a few hours (22 h job cap; the `gpu` partition max is 28 h). If a future model or corpus
-outgrows one job's time limit, split across jobs:
+a few hours (22 h job cap; the `gpu` partition max is 28 h).
+
+Monitor the same way as Step C: `tail -f` the job `.out` for the per-prompt
+`=== Screening ... ===` / `--- prompt pN done: N records ---` lines, or the
+per-prompt `screen_<model>_<prompt>_1.log` for per-paper progress. **Done =**
+`SCREENING DONE model=<MODEL_ID> prompts=...` + `JOB END (exit 0)` in the `.out`
+and 5 JSONL files with 4,992 lines each under `/shared/$USER/jobs/results/<MODEL_ID>/`
+(the final summary table in the `.out` lists them). If the job stops early with
+`JOB END (exit 1)` it fail-fasted (a prompt failed or wrote 0 records) — the
+`.out` names the cause and the prompt log; re-submit to resume from the checkpoint.
+
+If a future model or corpus outgrows one job's time limit, split across jobs:
 ```
 PROMPTS="p1 p2" sbatch cluster/screen_model.sbatch
 PROMPTS="p3 p4 p5" sbatch cluster/screen_model.sbatch
@@ -154,6 +172,10 @@ runs (10 existing + 15 new) + 5 baselines.
 - A paper that exhausts its 3 retries is omitted and warned in the log; re-submit to retry just those.
 - vLLM startup failures: check the `.err` file + `squeue`; raise `VLLM_ENGINE_READY_TIMEOUT_S`
   (env) if model download is slow (HF cache under `/local/$USER/cache/huggingface`).
+- **Fail-fast:** the job exits 1 as soon as a prompt's client fails or writes
+  0 records (unless it is a legitimate full-resume no-op) — so a broken run
+  cannot silently burn the 22 h time limit. The cause is in the `.out` (ERROR
+  lines) and the per-prompt log; re-submit to resume from the checkpoint.
 
 ## Troubleshooting
 | Symptom | Likely cause / action |
