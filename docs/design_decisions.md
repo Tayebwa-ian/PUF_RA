@@ -416,3 +416,221 @@ papers 1135 and 1852 (recoded `hybrid` → `out-of-scope`, 2026-11-30) is:
   0.9400 post-correction. Downstream effects (thresholds, per-method metrics)
   are recorded in `docs/runs_summary.md`, `docs/inter_rater_agreement.md`, and
   `docs/relevance.md`.
+
+## Decision 15: Budget-aware stratified human-review sampling with LLM-consensus labels (replacing full LLM replications)
+
+**Context:** The locked reproducibility protocol requires `run ≥ 3` per evaluated
+LLM configuration so that non-determinism (serving batching, floating-point
+order, replica/version drift — `temperature=0` is a request, not a guarantee)
+can be quantified and between-method comparisons (McNemar, bootstrap CIs,
+Holm–Bonferroni) are statistically meaningful. Full replication of the
+15-config grid (2 models × 5 prompts today) would cost ≈150k LLM calls
+(15 × 2 additional runs × 4,992 papers) — prohibitive in practice. With one
+observation per configuration there is no way to separate stable decisions
+from coin-flips, and the only validated human ground truth remains the
+50-paper gold set (stratified by *true* class, 16 in-scope / 19 out-of-scope /
+15 hybrid). We need a cheap way to (a) estimate how trustworthy each LLM
+configuration is, and (b) expand validated human ground truth beyond the 50.
+
+**Options Considered:**
+- **A. Full replications (`run ≥ 3` for all 15 configs):** Statistically
+  cleanest, but ≈150k LLM calls; rejected on cost.
+- **B. Stratified human-review sampling with LLM-consensus stratification
+  (recommended):** Compute each paper's class from the consensus of 5
+  LLM raters from distinct model families, stratify human labeling by that
+  consensus class, oversample the rare/borderline kept class, undersample the
+  majority out-of-scope class, and validate the LLMs against the resulting
+  human labels. Chosen.
+
+The key methodological point: the *true* class is exactly what the humans will
+reveal, so stratification must use a variable already known — the LLM
+consensus. This is survey sampling with a **noisy auxiliary variable**; it is
+valid **only if** the non-representative sample is corrected with
+post-stratification weights (below), which must be pre-specified (the locked
+no-post-hoc-tuning rule).
+
+**Decision:**
+
+1. **Consensus raters — 5 models from 5 distinct families.** Raters used today:
+   gemma4-31b-it + qwen38-27b + 3 incoming models (not yet in
+   `config/eval_models.json`). **No two raters may come from the same model
+   family** (the qwen-family "world model" is explicitly excluded): family
+   independence keeps Fleiss' κ an honest agreement estimate and stops
+   shared training biases from inflating the apparent consensus.
+2. **One fixed designated prompt for the consensus** (not the grid's 5
+   screening prompts, not a mix of them). Mixing prompts and models would
+   conflate two sources of variance and corrupt the agreement statistics.
+   If the designated prompt is an existing p1–p5, gemma and qwen38 are
+   already screened at it — zero extra calls for those two.
+3. **Disagreement resolution — the k-rule.** Let **k** = (# rater votes
+   in-scope) + (# rater votes hybrid), i.e. the number of "physical" votes
+   (out-of-scope votes = 5 − k):
+
+   | k (in-scope + hybrid) | out-of-scope | consensus stratum |
+   |---|---|---|
+   | 5 | 0 | **hybrid (kept)** |
+   | 4 | 1 | **hybrid (kept)** |
+   | 3 | 2 | **hybrid (kept)** ← boundary: just barely kept |
+   | 2 | 3 | **out-of-scope** ← boundary: just barely out |
+   | 1 | 4 | out-of-scope |
+   | 0 | 5 | out-of-scope |
+
+   **k ≥ 3 → consensus stratum = hybrid (kept); k ≤ 2 → out-of-scope.** The
+   rule is **total**: it resolves all 21 possible vote splits, including
+   `2-2-1` (no majority), which a plain majority rule left undefined.
+   Consequence: **`in-scope` never appears as a consensus stratum** — the
+   design is effectively **2-stratum (kept vs out-of-scope)**, with all
+   in-scope papers inside the oversampled kept stratum (so in-scope papers
+   are sampled more commonly, just not at a separate rate from hybrid).
+   k = 3 is the most recall-safe threshold that still requires a majority.
+4. **Per-paper uncertainty = distance from the k = 2.5 boundary.**
+   Uncertainty ranks k = 3 and k = 2 highest, then k = 1/4, then k = 0/5.
+   It drives *within-stratum* prioritization only; the agreement statistics
+   are computed on **raw votes, never on the resolved label**.
+5. **Agreement diagnostics:** Fleiss' κ overall **and per class**, the 3×3
+   rater confusion matrix, and Krippendorff's α as a robustness check.
+   Report where disagreement concentrates (expected: the hybrid class).
+6. **Allocation:** oversample the **kept** stratum, undersample
+   **out-of-scope**; near-equal per-stratum targets capped at actual stratum
+   size, leftover budget to kept first. **Within kept:** prioritize k = 3
+   boundary papers, then highest-uncertainty. **Within out-of-scope:**
+   prioritize k = 2 boundary papers.
+7. **Post-stratification weights** `w = population_stratum_size /
+   sample_stratum_size` (population stratum sizes = LLM-consensus class
+   distribution over all 4,992 corpus papers). Weights are **pre-specified
+   and applied to every per-stratum and overall estimate** (precision,
+   recall, F1, κ). Without them the oversampled, non-representative sample
+   would yield invalid corpus-level estimates.
+8. **Human protocol:** ≥2 independent human reviewers per sampled paper,
+   Cohen's κ on the sample, adjudicated consensus as the human ground truth —
+   mirroring the existing 50-gold protocol (Decision 14), so the LLMs are
+   validated against a *validated* label, not one noisy human.
+9. **Relationship to the 50-gold:** the 50-paper gold remains the **anchor
+   set** (already human-labeled, zero new cost, contains the known hard
+   cases). It was stratified by *true* class; the new sample is stratified
+   by *LLM consensus* — different bases, so the two sets are not directly
+   comparable without care.
+10. **Known caveat + mitigation:** LLM-consensus stratification inherits
+    collective LLM blind spots — a truly in-scope paper that all 5 raters
+    call non-physical (k ≤ 2) lands in the *undersampled* out-stratum,
+    exactly the papers most worth a human label (the 7 missed gold-kept
+    papers prove these blind spots exist). Mitigations: (a) k = 2 boundary
+    priority inside the out-stratum; (b) the untouched 50-gold anchor; (c) a
+    small **random "confident-out" validation slice** (papers with k = 0/1)
+    to *measure/bound* the missed-in-scope rate rather than assume it is
+    zero (recommended; see Open parameter ⑤).
+
+**Rationale:**
+- **Cost.** Only the 3 incoming models × 1 designated prompt × 4,992 papers
+  ≈ **15k LLM calls** build the consensus (gemma + qwen38 already screened at
+  an existing p-prompt → no extra calls for them); the dominant cost moves to
+  human labeling of N papers — work that is needed regardless. This replaces
+  the ≈150k-call replication program.
+- **Statistical power where it matters.** Stratification + oversampling the
+  kept class guarantees enough hybrid/in-scope labels to estimate per-class
+  precision/recall, which a random draw of a heavily imbalanced 3-class
+  corpus would not.
+- **Trustworthiness becomes a result.** The thesis evaluates *screening
+  tools*; Fleiss' κ (rater agreement) + per-class LLM-vs-human precision/
+  recall on the weighted sample quantifies *how reliable each LLM is as a
+  screen*, which one-off replication could not establish under this budget.
+- **The k-rule is total and recall-safe.** It defines a bucket for every
+  vote split, never excludes a paper a majority (3/5) calls physical, and its
+  2.5 boundary gives a natural per-paper uncertainty signal for free.
+- **Weights are mandatory, not optional.** Any oversampling makes the sample
+  non-representative; post-stratification weighting is what makes the
+  estimates valid, and pre-specifying them respects the locked no-post-hoc-
+  tuning rule.
+
+**Consequences:**
+- A pre-specified `docs/` protocol section (sampling design: raters, prompt,
+  k-rule, weights, N, reviewer count) must be written **before** the human
+  labeling starts, per the locked documentation-up-front rule.
+- Once the 3 new models are in `config/eval_models.json`, an analyst pass
+  (read-only, via MCP) over all 4,992 papers computes the real consensus
+  class distribution and the k-boundary structure, which fixes the actual
+  stratum sizes, allocation caps, and weights.
+- The weighted human sample becomes the **expanded gold** for subsequent
+  evaluation of all 15 grid configurations (threshold re-derivation may be
+  required; that is a follow-on decision, not part of this one).
+- The LLMs remain screened at `temperature=0`, run 1; cross-run stability of
+  individual configs is no longer claimed — the sampling design is the
+  documented, budget-driven replacement for the `run ≥ 3` replication
+  requirement (recorded here as a deviation from the locked protocol,
+  superseding it for the LLM methods).
+
+**Open parameters (unconfirmed — to be locked before the protocol is
+written):**
+- ① **Designated consensus prompt** — an existing p1–p5 (which one) or a new
+  purpose-built prompt.
+- ② **Final 5-model rater set** — the 3 incoming models are not yet in
+  `config/eval_models.json`.
+- ③ **Human sample size N** (the real cost knob; set from reviewer capacity,
+  desired per-class estimation precision, and actual stratum sizes).
+- ④ **Reviewer count per paper** — ≥2 assumed.
+- ⑤ **Random "confident-out" validation slice** — recommended (yes), size TBD.
+
+## Decision 16: Model-agnostic screening client + co-located HPC vLLM job for non-grid models (TASK-018)
+
+**Context:** The locked 15-configuration grid (5 prompts x 3 LLMs) and the
+5 family-distinct consensus raters (Decision 15) need models the shared Uni
+Passau FAITH LLM API does **not** host: the grid API rotates its model list
+quarterly and currently serves only the two FAITH-grid models already in
+`config/eval_models.json` (`qwen38-27b`, `gemma4-31b-it`). The three incoming
+raters — `gpt-oss-120b`, `nemotron-3-super`, `mistral-small-4` — are not on
+that endpoint, and screening them through a local SSH tunnel to an HPC vLLM
+proved fragile (endpoint flapping: the tunnel target changes on every job
+start, so the client could not be pointed at a stable per-run port without a
+config edit per run).
+
+**Decision:**
+1. **Model-agnostic client.** `puf eval screen` accepts **any**
+   OpenAI-compatible model id when **both** `--base-url` and `--api-key` are
+   given explicitly — no `config/eval_models.json` entry is required. An
+   explicit `--base-url` with no `--api-key` falls the key back to the
+   `LLM_API_KEY` env var; registered models keep the existing
+   config-file + env-var resolution.
+2. **Reasoning-model flags.** Three optional flags extend the call and are
+   sent/set **only when non-default** (omitted otherwise):
+   `--reasoning-effort {low,medium,high}`, `--max-tokens N`, and
+   `--response-format {auto,json_object,none}` (auto keeps the per-prompt
+   default). A truncated response (`finish_reason=length`) is a **retryable
+   per-paper** error — raise `--max-tokens`.
+3. **Co-located HPC job for non-grid models.** Models outside the FAITH grid
+   are served by a **user vLLM** on the FAITH Slurm `gpu` partition inside ONE
+   co-located Apptainer job (`cluster/screen_model.sbatch`) that both starts
+   the vLLM image and runs the screening client against
+   `http://localhost:PORT/v1`. **No SSH tunnel** — Apptainer shares the host
+   network namespace, so the per-run port is stable inside the job and the
+   client needs only an explicit `--base-url`.
+4. **Data design.** The corpus + checkpoint DB is a slim, gitignored
+   artifact regenerated from the live DB (`screening.db` at the repo root;
+   schema + papers only, ~8.8 MB, 4992 papers, rebuilt by
+   `scripts/export_screening_db.py`). Every successful
+   call is checkpointed into it on the shared FS (crash-resume; zero re-calls
+   on resubmit). The **JSONL files are the transfer vehicle**: after each model
+   finishes they are rsynced back and ingested into `results.db` (idempotent
+   upsert); there is **no second DB-merge path**.
+
+**Rationale:**
+- The FAITH shared LLM API rotates models quarterly and does not host these
+  three, so serving them on a user vLLM is the documented path for
+  non-grid models (Slurm + Apptainer, per FAITH guidance).
+- **Co-location removes the fragile local-tunnel path.** The tunnel was the
+  source of endpoint flapping; a single job that owns both vLLM and the
+  client makes the endpoint a stable `localhost:PORT`.
+- **Apptainer keeps dependencies reproducible** per FAITH guidance: a slim
+  `python`+`openai` client image plus the user's proven `vllm.sif`; the repo
+  is bind-mounted at runtime, so code changes never require an image rebuild.
+- **JSONL as the sole transfer vehicle** keeps one auditable, id-ordered
+  artifact and one idempotent ingest path into `results.db` — no second
+  DB-merge path to keep in sync.
+
+**Consequences:**
+- With `gpt-oss-120b` + `nemotron-3-super` + `mistral-small-4` added to the
+  two FAITH-grid models, the study has the **5 family-distinct raters**
+  required by Decision 15 (Qwen, Gemma, OpenAI, NVIDIA, Mistral).
+- Runbook: `docs/slurm_client.md` (exact commands, per-model env table, data
+  transfer). The client/endpoint semantics live in `docs/llm_screening.md`
+  (section "Model, endpoint, and secrets") and `docs/evaluation.md` (section
+  "LLM screening: model-agnostic endpoint & reasoning models").

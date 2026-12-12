@@ -78,16 +78,29 @@ This writes one JSONL line per paper. Ingest it into the database with:
 puf eval ingest data/evals/*.jsonl
 ```
 
+HPC-hosted models (user vLLM) use the same command with an explicit
+`--base-url http://localhost:PORT/v1 --api-key ...` and the model id as served
+— see `docs/slurm_client.md`.
+
 ### Model, endpoint, and secrets
 
-`--model` must be one of the model ids registered in
-`config/eval_models.json` (an unknown id is rejected, listing the configured
-ids). The endpoint comes from `--base-url` / `--api-key` when given; otherwise
-the CLI falls back to the environment variables named in that config file for
-the chosen model — currently `LLM_BASE_URL` and `LLM_API_KEY` (Uni Passau
-FAITH endpoint). Explicit flags always win over the environment. Secrets are
-carried by those environment variables and are never stored in
-`config/eval_models.json`.
+- **Explicit endpoint — any model id.** When **both** `--base-url` and
+  `--api-key` are given, **any** OpenAI-compatible model id is accepted — no
+  `config/eval_models.json` entry is needed. This is how the HPC-hosted vLLM
+  models (`gpt-oss-120b`, `nemotron-3-super`, `mistral-small-4`) are screened;
+  the cluster runbook is `docs/slurm_client.md`.
+- **Registered id (or a non-explicit case).** The model must then be registered
+  in `config/eval_models.json`; each missing value falls back to the
+  environment variable named in that entry (currently `LLM_BASE_URL` /
+  `LLM_API_KEY`, the Uni Passau FAITH endpoint). With an explicit `--base-url`
+  and no `--api-key`, the key additionally falls back to the `LLM_API_KEY` env
+  var. Explicit flags always win over the environment. Secrets are carried by
+  the environment variables and are never stored in `config/eval_models.json`.
+- **Reasoning-model flags.** `--reasoning-effort {low,medium,high}`,
+  `--max-tokens N`, and `--response-format {auto,json_object,none}` are sent or
+  set only when non-default (omitted otherwise) — see
+  `docs/evaluation.md` §"LLM screening: model-agnostic endpoint & reasoning
+  models".
 
 ### Paper selection
 

@@ -176,6 +176,8 @@ def query_llm(
     *,
     temperature: float = 0.0,
     response_format: str | None = "json_object",
+    max_tokens: int | None = None,
+    reasoning_effort: str | None = None,
     timeout: float = 60.0,
 ) -> LLMCallResult:
     """Query the LLM for a screening decision on a paper.
@@ -190,6 +192,11 @@ def query_llm(
         response_format: "json_object" for constrained JSON output, or None to
             omit the constraint (P3, whose <thinking> output conflicts with
             JSON-only mode).
+        max_tokens: Maximum completion tokens, sent to the API when set
+            (omitted when None so models keep their default budget).
+        reasoning_effort: vLLM reasoning effort ("low"/"medium"/"high"), sent
+            in the request body via ``extra_body`` for reasoning models
+            (omitted when None).
         timeout: Request timeout in seconds.
 
     Returns:
@@ -199,7 +206,9 @@ def query_llm(
         client-measured latency_ms around the API call.
 
     Raises:
-        RuntimeError: If the response cannot be parsed as a JSON object.
+        RuntimeError: If the response cannot be parsed as a JSON object, or if
+            the response was truncated (finish_reason=length) — in that case
+            ``max_tokens`` should be raised so the completion is not cut off.
     """
     kwargs: dict[str, Any] = {
         "model": model_name,
@@ -212,10 +221,21 @@ def query_llm(
     }
     if response_format is not None:
         kwargs["response_format"] = {"type": response_format}
+    if max_tokens is not None:
+        kwargs["max_tokens"] = max_tokens
+    if reasoning_effort is not None:
+        kwargs["extra_body"] = {"reasoning_effort": reasoning_effort}
 
     started = time.perf_counter()
     response = client.chat.completions.create(**kwargs)
     latency_ms = int((time.perf_counter() - started) * 1000)
+
+    finish_reason = getattr(response.choices[0], "finish_reason", None)
+    if finish_reason == "length":
+        raise RuntimeError(
+            "LLM response was truncated (finish_reason=length); "
+            "raise max_tokens so the completion is not cut off."
+        )
 
     result = _extract_json(response.choices[0].message.content or "")
 
@@ -651,6 +671,9 @@ def screen_to_jsonl(
     limit: Optional[int] = None,
     concurrency: int = 5,
     timeout: float = 60.0,
+    max_tokens: int | None = None,
+    reasoning_effort: str | None = None,
+    response_format_override: str = "auto",
 ) -> int:
     """Screen papers and write eval JSONL (one line per paper).
 
@@ -671,6 +694,12 @@ def screen_to_jsonl(
     (continuous batching), so client-side concurrency gives near-linear
     speedup. ``concurrency=1`` preserves the original sequential semantics.
     ``timeout`` is the per-request client timeout in seconds (default 60).
+    ``max_tokens`` and ``reasoning_effort`` are forwarded to every LLM call
+    (both omitted from the request when ``None``) so reasoning models such as
+    gpt-oss can be screened; ``response_format_override`` selects the output
+    mode — ``auto`` keeps the per-prompt default (P1/P2/P4 ``json_object``,
+    P3/P5 unconstrained), ``json_object`` forces constrained JSON, and ``none``
+    drops it entirely for servers that reject ``response_format``.
     The models snapshot and the base URL are resolved once per run, before the
     pool starts, and records are always written in the original paper-id order
     regardless of completion order, so the output is deterministic.
@@ -708,6 +737,18 @@ def screen_to_jsonl(
         raise ValueError(f"limit must be a positive integer, got {limit}")
     if concurrency < 1:
         raise ValueError(f"concurrency must be a positive integer, got {concurrency}")
+    if response_format_override not in ("auto", "json_object", "none"):
+        raise ValueError(
+            f"response_format_override must be 'auto', 'json_object', or 'none', "
+            f"got {response_format_override!r}"
+        )
+    if reasoning_effort is not None and reasoning_effort not in ("low", "medium", "high"):
+        raise ValueError(
+            f"reasoning_effort must be 'low', 'medium', 'high', or None, "
+            f"got {reasoning_effort!r}"
+        )
+    if max_tokens is not None and not (isinstance(max_tokens, int) and max_tokens > 0):
+        raise ValueError(f"max_tokens must be a positive integer, got {max_tokens!r}")
     if out_path.exists():
         mismatch = _file_combination_mismatch(
             out_path, model, prompt_id, temperature, run
@@ -733,7 +774,12 @@ def screen_to_jsonl(
     }
     if not dry_run:
         done_ids.update(_recorded_paper_ids(conn, model, model_version, prompt_id, temperature, run))
-    response_format = get_response_format(prompt_id)
+    if response_format_override == "json_object":
+        response_format: str | None = "json_object"
+    elif response_format_override == "none":
+        response_format = None
+    else:
+        response_format = get_response_format(prompt_id)
     selection = get_papers(conn, query_ids)
     if limit is not None:
         selection = selection[:limit]
@@ -797,6 +843,8 @@ def screen_to_jsonl(
                                 client, model, system_prompt, title, abstract,
                                 temperature=temperature,
                                 response_format=response_format,
+                                max_tokens=max_tokens,
+                                reasoning_effort=reasoning_effort,
                                 timeout=timeout,
                             )
                             ev = _normalize_eval_result(call.result)

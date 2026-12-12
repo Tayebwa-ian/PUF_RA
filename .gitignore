@@ -5,3 +5,8 @@
 .kilo/kilo.jsonc
 evals/
 notes.md
+scripts/slurm_connect.sh
+
+# TASK-018: committed slim corpus DB for the FAITH HPC run (everything else *.db* stays ignored)
+!data/corpus/
+!data/corpus/screening.db

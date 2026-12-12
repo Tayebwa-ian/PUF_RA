@@ -21,7 +21,6 @@ from pathlib import Path
 
 from src.db import get_connection
 from src import eval_store
-from src import baselines
 from src import llm_judge
 from src.relevance import derive_threshold
 
@@ -42,13 +41,18 @@ def resolve_model_endpoint(
     api_key: str | None = None,
     config_path: Path = _EVAL_MODELS_CONFIG,
 ) -> tuple[str, str]:
-    """Resolve (base_url, api_key) for a configured model id.
+    """Resolve (base_url, api_key) for a model id.
 
-    Explicit ``base_url``/``api_key`` values win; anything else is read from
-    the environment variables named in the model entry of
-    config/eval_models.json. Only env var *names* are ever mentioned in
-    errors — never their values.
+    When *both* ``base_url`` and ``api_key`` are given explicitly, they are
+    used as-is without consulting config/eval_models.json — the model id
+    need not be configured (this is how model-agnostic endpoints such as a
+    local vLLM service are addressed). Otherwise the model must be registered
+    in config/eval_models.json, and any missing value is read from the
+    environment variables named in that entry. Only env var *names* are ever
+    mentioned in errors — never their values.
     """
+    if base_url is not None and api_key is not None:
+        return base_url, api_key
     config = json.loads(config_path.read_text(encoding="utf-8"))
     entry = next((m for m in config["models"] if m["id"] == model), None)
     if entry is None:
@@ -137,7 +141,7 @@ def _build_parser() -> argparse.ArgumentParser:
     screen_p.add_argument("--model", required=True,
                           help="Model id as registered in config/eval_models.json")
     screen_p.add_argument("--api-key",
-                          help="API key (defaults to the env var named in config/eval_models.json)")
+                          help="API key (defaults to the env var named in config/eval_models.json; for models addressed via explicit --base-url it also falls back to the LLM_API_KEY env var)")
     screen_p.add_argument("--base-url",
                           help="OpenAI-compatible base URL (defaults to the env var named in config/eval_models.json)")
     screen_p.add_argument("--query-ids", type=int, nargs="*", default=None,
@@ -156,6 +160,12 @@ def _build_parser() -> argparse.ArgumentParser:
                           help="concurrent LLM requests (server-side continuous batching); default 5")
     screen_p.add_argument("--timeout", type=float, default=60.0,
                           help="per-request LLM client timeout in seconds (default 60; raise for slow endpoints under load, e.g. 300)")
+    screen_p.add_argument("--reasoning-effort", choices=["low", "medium", "high"], default=None,
+                          help="vLLM reasoning effort; sent as extra_body for reasoning models, omitted otherwise")
+    screen_p.add_argument("--max-tokens", type=int, default=None,
+                          help="max completion tokens; omitted when unset")
+    screen_p.add_argument("--response-format", choices=["auto", "json_object", "none"], default="auto",
+                          help="auto = per-prompt default (p1/p2/p4 json_object, p3/p5 none); forces the mode for models that reject json_object")
 
     judge_p = sub.add_parser("judge", help="Run LLM-as-judge evaluation on an eval run")
     judge_p.add_argument("--run-id", type=int, required=True, help="Eval run id to judge")
@@ -201,6 +211,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Wrote {n} paper row(s) to {args.out}")
 
     elif args.command == "baseline":
+        from src import baselines
+
         threshold = args.threshold if args.threshold is not None else 0.15
         with get_connection(args.db) as conn:
             if args.derive_threshold and args.threshold is None:
@@ -239,8 +251,9 @@ def main(argv: list[str] | None = None) -> int:
         from src import screening
 
         try:
+            api_key = args.api_key if args.api_key is not None else os.environ.get("LLM_API_KEY")
             base_url, api_key = resolve_model_endpoint(
-                args.model, base_url=args.base_url, api_key=args.api_key
+                args.model, base_url=args.base_url, api_key=api_key
             )
         except (OSError, json.JSONDecodeError) as exc:
             print(f"error: could not read model config (config/eval_models.json): {exc}",
@@ -259,7 +272,9 @@ def main(argv: list[str] | None = None) -> int:
                 model_version=args.model_version, temperature=args.temperature,
                 run=args.run, dry_run=args.dry_run,
                 limit=args.limit, concurrency=args.concurrency,
-                timeout=args.timeout,
+                timeout=args.timeout, max_tokens=args.max_tokens,
+                reasoning_effort=args.reasoning_effort,
+                response_format_override=args.response_format,
             )
         print(f"Wrote {n} eval record(s) to {args.out}")
 

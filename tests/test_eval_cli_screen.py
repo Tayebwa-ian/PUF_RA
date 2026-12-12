@@ -8,6 +8,9 @@ runs in --dry-run mode, which never touches the API.
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 from cli.eval import list_configured_models, resolve_model_endpoint
@@ -262,3 +265,149 @@ def test_screen_dry_run_limit_and_concurrency_flags(tmp_path, monkeypatch):
     assert len(records) == min(2, 4)
     assert [r["paper_id"] for r in records] == [1, 2]
     assert all(r["rationale"] == "[DRY RUN]" for r in records)
+
+
+# ---------------------------------------------------------------------------
+# TASK-018 step 1: model-agnostic endpoint + reasoning flags + lazy torch
+# ---------------------------------------------------------------------------
+
+def test_screen_pass_through_unknown_model_with_explicit_flags(tmp_path, monkeypatch):
+    """An unknown model id with BOTH --base-url and --api-key resolves without
+    consulting config/eval_models.json (no env needed) — the model-agnostic path."""
+    db = tmp_path / "t.db"
+    _seed_db(db, 3)
+    out = tmp_path / "screen.jsonl"
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    captured = _install_capturing_openai(monkeypatch)
+
+    rc = eval_main([
+        "screen", "--model", "gpt-oss-120b",
+        "--api-key", "explicit-key", "--base-url", "http://explicit/v1",
+        "--out", str(out), "--db", str(db), "--dry-run",
+    ])
+
+    assert rc == 0
+    assert captured["kwargs"] == {"api_key": "explicit-key", "base_url": "http://explicit/v1"}
+    records = _read_jsonl(out)
+    assert [r["paper_id"] for r in records] == [1, 2, 3]
+    assert all(r["base_url"] == "http://explicit/v1" for r in records)
+    assert all(r["model"] == "gpt-oss-120b" for r in records)
+
+
+def test_screen_partial_explicit_unknown_model_still_errors(tmp_path, capsys, monkeypatch):
+    """The pass-through requires BOTH flags: an unknown id with only --base-url
+    and no env still errors, listing the configured ids."""
+    db = tmp_path / "t.db"
+    _seed_db(db, 1)
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+
+    rc = eval_main([
+        "screen", "--model", "gpt-oss-120b",
+        "--base-url", "http://explicit/v1",
+        "--out", str(tmp_path / "screen.jsonl"), "--db", str(db), "--dry-run",
+    ])
+
+    assert rc != 0
+    stderr = capsys.readouterr().err
+    assert "gpt-oss-120b" in stderr
+    for model_id in CONFIGURED_MODELS:
+        assert model_id in stderr
+
+
+# ---------------------------------------------------------------------------
+# TASK-018 step 3: key via LLM_API_KEY env var (never the command line)
+# ---------------------------------------------------------------------------
+
+def test_screen_pass_through_unknown_model_env_api_key(tmp_path, monkeypatch):
+    """An unknown model id with an explicit --base-url and NO --api-key flag
+    takes the key from the LLM_API_KEY env var — the model-agnostic pass-through
+    with the key delivered via the environment (never a command-line argument)."""
+    db = tmp_path / "t.db"
+    _seed_db(db, 3)
+    out = tmp_path / "screen.jsonl"
+    monkeypatch.setenv("LLM_API_KEY", DUMMY_API_KEY)
+    captured = _install_capturing_openai(monkeypatch)
+
+    rc = eval_main([
+        "screen", "--model", "gpt-oss-120b",
+        "--base-url", "http://explicit/v1",
+        "--out", str(out), "--db", str(db), "--dry-run",
+    ])
+
+    assert rc == 0
+    assert captured["kwargs"] == {"api_key": DUMMY_API_KEY, "base_url": "http://explicit/v1"}
+    records = _read_jsonl(out)
+    assert [r["paper_id"] for r in records] == [1, 2, 3]
+    assert all(r["base_url"] == "http://explicit/v1" for r in records)
+    assert all(r["model"] == "gpt-oss-120b" for r in records)
+
+
+def test_screen_pass_through_unknown_model_no_key_errors(tmp_path, monkeypatch):
+    """An unknown model id with only --base-url, no --api-key flag and no
+    LLM_API_KEY env var: no key can be resolved, so screening errors before any
+    client is built and no output file is written."""
+    db = tmp_path / "t.db"
+    _seed_db(db, 1)
+    out = tmp_path / "screen.jsonl"
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    captured = _install_capturing_openai(monkeypatch)
+
+    rc = eval_main([
+        "screen", "--model", "gpt-oss-120b",
+        "--base-url", "http://explicit/v1",
+        "--out", str(out), "--db", str(db), "--dry-run",
+    ])
+
+    assert rc != 0
+    assert "kwargs" not in captured
+    assert not out.exists() or _read_jsonl(out) == []
+
+
+def test_screen_reasoning_flags_pass_through(tmp_path, monkeypatch):
+    """--reasoning-effort / --max-tokens / --response-format reach
+    screen_to_jsonl with the expected names and values."""
+    import src.screening
+
+    captured: dict = {}
+
+    def fake_screen_to_jsonl(*args, **kwargs):
+        captured.update(kwargs)
+        return 3
+
+    monkeypatch.setattr(src.screening, "screen_to_jsonl", fake_screen_to_jsonl)
+
+    db = tmp_path / "t.db"
+    _seed_db(db, 3)
+    out = tmp_path / "screen.jsonl"
+    monkeypatch.setenv("LLM_BASE_URL", DUMMY_BASE_URL)
+    monkeypatch.setenv("LLM_API_KEY", DUMMY_API_KEY)
+    _install_capturing_openai(monkeypatch)
+
+    rc = eval_main([
+        "screen", "--model", CONFIGURED_MODELS[0],
+        "--out", str(out), "--db", str(db),
+        "--reasoning-effort", "low", "--max-tokens", "4096",
+        "--response-format", "none", "--dry-run",
+    ])
+
+    assert rc == 0
+    assert captured["max_tokens"] == 4096
+    assert captured["reasoning_effort"] == "low"
+    assert captured["response_format_override"] == "none"
+
+
+def test_cli_eval_import_does_not_load_torch():
+    """Importing cli.eval must not pull in torch (src.baselines is lazy-loaded
+    only by the `baseline` subcommand). Run in a subprocess so no other test's
+    import can contaminate the result."""
+    repo_root = Path(__file__).resolve().parent.parent
+    proc = subprocess.run(
+        [sys.executable, "-c",
+         "import sys; import cli.eval; print('torch' in sys.modules)"],
+        cwd=repo_root, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == "False"

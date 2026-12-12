@@ -193,3 +193,25 @@ puf eval ingest data/evals/*.jsonl
 puf eval runs
 puf eval metrics <run_id>
 ```
+
+### LLM screening: model-agnostic endpoint & reasoning models
+
+`puf eval screen` accepts **any** OpenAI-compatible model id. When **both**
+`--base-url` and `--api-key` are given, the id need not be registered in
+`config/eval_models.json` — this is how HPC-hosted models (e.g. a local vLLM
+service serving `gpt-oss-120b`) are screened with the same command. For a
+registered model, the endpoint falls back to the configured env vars
+(`LLM_BASE_URL` / `LLM_API_KEY`) when the flags are omitted.
+
+Three flags extend the LLM call for reasoning models (e.g. `gpt-oss`):
+
+- `--reasoning-effort {low,medium,high}` (default: unset) — sent to the
+  server in the request body (`extra_body`) for reasoning models; omitted
+  when unset.
+- `--max-tokens` (default: unset) — max completion tokens; omitted when
+  unset (a truncated response, `finish_reason=length`, is surfaced as a
+  per-paper retry failure — raise `--max-tokens`).
+- `--response-format {auto,json_object,none}` (default: `auto`) — `auto`
+  keeps the per-prompt default (P1/P2/P4 `json_object`, P3/P5 unconstrained);
+  use `json_object` or `none` to force a mode for servers that reject
+  `response_format`.

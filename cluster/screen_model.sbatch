@@ -1,0 +1,156 @@
+#!/bin/bash
+#SBATCH --account=<MY_ACCOUNT>      # set your account: sacctmgr show associations where user=$USER
+#SBATCH --partition=gpu
+#SBATCH --job-name=puf-screen
+#SBATCH --nodes=1
+#SBATCH --gres=gpu:a100-sxm:2
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=128G
+#SBATCH --time=0-22:00:00
+#SBATCH --output=/shared/%u/jobs/logs/%x_%j.out
+#SBATCH --error=/shared/%u/jobs/logs/%x_%j.err
+#
+# TASK-018 Step 3 — co-located FAITH-HPC screening job (model-agnostic).
+# Brings up the user's vLLM image (vllm.sif, 2xA100) on a free local port, then runs
+# the screening client (puf.sif, bind-mounted from /shared/$USER/jobs/puf) against
+# http://localhost:${VLLM_PORT}/v1 (Apptainer shares the host net ns — no SSH tunnel).
+# Screens every prompt in PROMPTS, checkpointing each successful call into the shared
+# slim DB (data/corpus/screening.db) for resume; JSONL lands in /shared/$USER/jobs/results/${MODEL_ID}/.
+# On exit a trap stops vLLM. Set MODEL_ID / HF_REPO / TP_SIZE to serve any model; the
+# explicit --base-url means the model need not be in config/eval_models.json. Runbook:
+# docs/slurm_client.md. Env vars (override at sbatch time) with defaults:
+#   MODEL_ID=gpt-oss-120b HF_REPO=openai/gpt-oss-120b TP_SIZE=2 PROMPTS="p1 p2 p3 p4 p5"
+#   CONCURRENCY=64 MAX_TOKENS=4096 REASONING_EFFORT="" (omit; empty default = not sent) TIMEOUT=300 RUN=1 PAPER_LIMIT=""
+# Security: the API key is read at runtime from ${JOBDIR}/api_key.txt (chmod 600) into a
+# shell variable; it is NEVER echoed and never appears in this file. No `set -x`; the
+# endpoint line prints host:port only.
+set -euo pipefail
+
+MODEL_ID="${MODEL_ID:-gpt-oss-120b}"
+HF_REPO="${HF_REPO:-openai/gpt-oss-120b}"
+TP_SIZE="${TP_SIZE:-2}"
+PROMPTS="${PROMPTS:-p1 p2 p3 p4 p5}"
+CONCURRENCY="${CONCURRENCY:-64}"
+MAX_TOKENS="${MAX_TOKENS:-4096}"
+REASONING_EFFORT="${REASONING_EFFORT:-}"
+TIMEOUT="${TIMEOUT:-300}"
+RUN="${RUN:-1}"
+PAPER_LIMIT="${PAPER_LIMIT:-}"
+
+JOBDIR="/shared/${USER}/jobs"
+PUF_DIR="${JOBDIR}/puf"
+VLLM_SIF="${JOBDIR}/vllm.sif"
+PUF_SIF="${PUF_DIR}/puf.sif"
+API_KEY_FILE="${JOBDIR}/api_key.txt"
+OUT_DIR="${JOBDIR}/results/${MODEL_ID}"
+LOG_DIR="${JOBDIR}/logs"
+CACHE_ROOT="/local/${USER}/cache"
+HF_HOME="${CACHE_ROOT}/huggingface/"
+VLLM_HOME="${JOBDIR}/vllm_home"
+VLLM_ENGINE_READY_TIMEOUT_S="${VLLM_ENGINE_READY_TIMEOUT_S:-3600}"
+MAX_WAIT="${MAX_WAIT:-3600}"
+
+mkdir -p "${OUT_DIR}" "${LOG_DIR}"
+
+for required in "${PUF_SIF}" "${VLLM_SIF}" "${API_KEY_FILE}" "${PUF_DIR}/data/corpus/screening.db" "${PUF_DIR}/cli/eval.py"; do
+    if [ ! -f "${required}" ]; then
+        echo "ERROR: required file not found: ${required}" >&2
+        echo "  Prepare it first (see docs/slurm_client.md)." >&2
+        exit 1
+    fi
+done
+
+find_free_port() {
+    python3 - <<'PY'
+import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.bind(("", 0))
+print(s.getsockname()[1])
+s.close()
+PY
+}
+
+VLLM_PID="" ENDPOINT_FILE=""
+cleanup() {
+    if [ -n "${VLLM_PID}" ]; then
+        kill -TERM "${VLLM_PID}" 2>/dev/null || true
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            kill -0 "${VLLM_PID}" 2>/dev/null || break
+            sleep 1
+        done
+        kill -KILL "${VLLM_PID}" 2>/dev/null || true
+        wait "${VLLM_PID}" 2>/dev/null || true
+    fi
+    rm -f "${ENDPOINT_FILE}" 2>/dev/null || true
+    return 0
+}
+trap cleanup EXIT
+trap 'exit 143' TERM INT
+# --- start vLLM --------------------------------------------------------------
+VLLM_API_KEY="$(cat "${API_KEY_FILE}")"
+VLLM_PORT="$(find_free_port)"
+mkdir -p "${VLLM_HOME}" "${HF_HOME}"
+
+srun apptainer exec --nv --home "${VLLM_HOME}" \
+    --env HF_HOME="${HF_HOME}" --env VLLM_ENGINE_READY_TIMEOUT_S="${VLLM_ENGINE_READY_TIMEOUT_S}" \
+    --bind "${CACHE_ROOT}" --env VLLM_API_KEY="${VLLM_API_KEY}" \
+    --cwd /vllm-workspace "${VLLM_SIF}" \
+    vllm serve "${HF_REPO}" --host 0.0.0.0 --port "${VLLM_PORT}" \
+    --served-model-name "${MODEL_ID}" --tensor-parallel-size "${TP_SIZE}" \
+    --language-model-only --max-model-len 131072 --max-num-seqs 64 &
+VLLM_PID=$!
+
+# --- wait for vLLM to become healthy -----------------------------------------
+ENDPOINT_FILE="${LOG_DIR}/vllm_endpoint_${VLLM_PORT}.txt"
+health_url="http://localhost:${VLLM_PORT}/health"
+echo "Waiting for vLLM health at ${health_url} (up to ${MAX_WAIT}s)..."
+waited=0
+while [ "${waited}" -lt "${MAX_WAIT}" ]; do
+    if curl -sf "${health_url}" >/dev/null 2>&1; then
+        echo "vLLM health OK after ${waited}s"
+        break
+    fi
+    if ! kill -0 "${VLLM_PID}" 2>/dev/null; then
+        echo "ERROR: vLLM process ${VLLM_PID} died during startup. Check the .err file." >&2
+        exit 1
+    fi
+    sleep 10
+    waited=$((waited + 10))
+done
+if [ "${waited}" -ge "${MAX_WAIT}" ]; then
+    echo "ERROR: vLLM did not become healthy within ${MAX_WAIT}s." >&2
+    exit 1
+fi
+echo "http://localhost:${VLLM_PORT}/v1" > "${ENDPOINT_FILE}"
+echo "vLLM READY at http://localhost:${VLLM_PORT}/v1  model=${MODEL_ID} prompts=${PROMPTS} reasoning_effort=${REASONING_EFFORT:-none} max_tokens=${MAX_TOKENS:-none} limit=${PAPER_LIMIT:-full}"
+# --- screening client loop ---------------------------------------------------
+extra_args=()
+if [ -n "${REASONING_EFFORT}" ]; then
+    extra_args+=(--reasoning-effort "${REASONING_EFFORT}")
+fi
+if [ -n "${MAX_TOKENS}" ]; then
+    extra_args+=(--max-tokens "${MAX_TOKENS}")
+fi
+for prompt_id in ${PROMPTS}; do
+    out_file="/output/llm_${MODEL_ID}_${prompt_id}_${RUN}.jsonl"
+    echo "=== Screening ${MODEL_ID} / ${prompt_id} -> ${out_file} ==="
+    srun apptainer exec --no-home --cwd /workspace \
+        --bind "${PUF_DIR}:/workspace" --bind "${OUT_DIR}:/output" \
+        --env LLM_API_KEY="${VLLM_API_KEY}" "${PUF_SIF}" \
+        python -m cli.eval screen \
+        --model "${MODEL_ID}" --base-url "http://localhost:${VLLM_PORT}/v1" \
+        --prompt-id "${prompt_id}" --out "${out_file}" \
+        --db /workspace/data/corpus/screening.db --concurrency "${CONCURRENCY}" \
+        ${extra_args[@]+"${extra_args[@]}"} \
+        --timeout "${TIMEOUT}" --run "${RUN}" ${PAPER_LIMIT:+--limit "${PAPER_LIMIT}"}
+    echo "--- prompt ${prompt_id} done: $(wc -l < "${OUT_DIR}/llm_${MODEL_ID}_${prompt_id}_${RUN}.jsonl") lines ---"
+done
+
+# --- final summary -----------------------------------------------------------
+echo "=== Final summary: ${MODEL_ID} ==="
+for f in ${OUT_DIR}/llm_${MODEL_ID}_*.jsonl; do
+    if [ -e "${f}" ]; then
+        printf "%10s  %s\n" "$(wc -l < "${f}")" "${f}"
+    fi
+done
+echo "SCREENING DONE model=${MODEL_ID} prompts=${PROMPTS}"

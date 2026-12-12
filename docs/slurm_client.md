@@ -1,0 +1,169 @@
+# TASK-018 — FAITH HPC model-agnostic screening client (runbook)
+
+## What this is
+A model-agnostic screening-client job for **FAITH-HPC-hosted vLLM models** (first:
+`gpt-oss-120b` on a user-hosted vLLM; any OpenAI-compatible model works). One
+co-located GPU job starts the user's existing vLLM image on a compute node and runs
+the screening client against `http://localhost:PORT/v1` — **no SSH tunnel**
+(Apptainer shares the host network namespace). Checkpoint/resume uses the shared slim
+DB (`screening.db` on `/shared`); the **JSONL is the deliverable**, ingested locally. This design is recorded as Decision 16 in `docs/design_decisions.md`.
+
+## Prerequisites
+- FAITH access + account. Find your account:
+  ```
+  sacctmgr show associations where user=$USER format=Account%20,Partition%20,QOS%30
+  ```
+  Fill the placeholder `<MY_ACCOUNT>` in `cluster/screen_model.sbatch`
+  (`#SBATCH --account=`) with the account that has `gpu` partition access.
+- Login node hostname — placeholder below is **`FAITH_LOGIN`**
+  (e.g. `freia.fim.uni-passau.de`). Replace it in every command.
+- Existing user-managed artifacts under `/shared/$USER/jobs/`:
+  - `vllm.sif` — the proven vLLM Apptainer image.
+  - `api_key.txt` — the vLLM API key; `chmod 600 api_key.txt`.
+- This repo's venv (local machine) for export/ingest: `.venv/`.
+
+## Step A — prepare locally (this machine)
+1. Export the slim screening DB:
+   ```
+   .venv/bin/python scripts/export_screening_db.py --source results.db --target screening.db
+   ```
+   Expect ~8.8 MB, 4992 papers (prints `papers=... queries=... paper_queries=...`).
+2. Rsync the repo to the cluster (root `screening.db` is NOT excluded → it ships):
+   ```
+   rsync -avz --exclude .git --exclude .venv --exclude results.db --exclude data --exclude .kilo --exclude STATE.md /home/passwd/PUF_RA/ ${USER}@FAITH_LOGIN:/shared/$USER/jobs/puf/
+   ```
+
+## Step B — build the client image (login node)
+```
+systemctl --user start buildkitd.socket
+export BUILDKIT_HOST=unix:///run/user/$(id -u)/buildkit/buildkitd.sock
+cd /shared/$USER/jobs/puf/cluster
+apptainer build /shared/$USER/jobs/puf/puf.sif buildkit:.
+```
+- BuildKit cache lives in `/local/$USER/buildkit`; `buildctl prune` to clean up.
+- Rebuild only if `cluster/Dockerfile` changes — **code edits do NOT require a rebuild**
+  (the repo is bind-mounted at runtime).
+
+## Step C — smoke test (login node)
+```
+PAPER_LIMIT=5 PROMPTS="p1" sbatch cluster/screen_model.sbatch
+```
+Expect 1 job, ~10–25 min (mostly vLLM model load); the log shows 5 lines of JSONL. Check:
+```
+squeue --me
+cat /shared/$USER/jobs/logs/puf-screen_<jobid>.out
+```
+
+## Step D — full run (login node)
+```
+sbatch cluster/screen_model.sbatch
+```
+Defaults: all 5 prompts, full 4992-paper corpus, concurrency 64. Expected wall time:
+a few hours (22 h job cap; the `gpu` partition max is 28 h). If a future model or corpus
+outgrows one job's time limit, split across jobs:
+```
+PROMPTS="p1 p2" sbatch cluster/screen_model.sbatch
+PROMPTS="p3 p4 p5" sbatch cluster/screen_model.sbatch
+```
+The shared `screening.db` checkpoint makes the second job skip already-done papers
+(no re-calls).
+
+## Running other models
+
+The job is model-agnostic: every model-specific choice is made at `sbatch` time via
+environment variables — no code change, no image rebuild. For each model, run the
+smoke test (Step C, `PAPER_LIMIT=5 PROMPTS="p1"`) first, then the full run
+(Step D): all 5 prompts, the full 4992-paper corpus, a few hours per model.
+
+| Model | sbatch env (run with these) | Notes |
+|---|---|---|
+| gpt-oss-120b | `sbatch screen_model.sbatch` (all defaults) | Proven config: 2× A100, TP=2. Reasoning model → `REASONING_EFFORT=low`, `MAX_TOKENS=4096`. |
+| Nemotron 3 Super | `MODEL_ID=nemotron-3-super HF_REPO=nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8 REASONING_EFFORT="" sbatch screen_model.sbatch` | 120B-A12B MoE. Use the **FP8** repo — the BF16 repo (~240 GB) does not fit 2× A100-80 GB. Non-reasoning — see the `REASONING_EFFORT` note below (the current job **always** sends the flag). First run downloads ~120 GB into the HF cache (`/local/$USER/cache/huggingface`) — allow ~30–60 min of vLLM startup. |
+| Mistral Small 4 | `MODEL_ID=mistral-small-4 HF_REPO=mistralai/Mistral-Small-4-119B-2603 REASONING_EFFORT="" sbatch screen_model.sbatch` | 119B MoE, FP8 weights, Apache-2.0. Non-reasoning — see the `REASONING_EFFORT` note below. Fast (few active parameters). |
+
+**`REASONING_EFFORT` and non-reasoning models — code/doc note.** The CLI omits `reasoning_effort` from the request when `--reasoning-effort` is *unset* (None). But the co-located job (`cluster/screen_model.sbatch`) always passes `--reasoning-effort "${REASONING_EFFORT}"` and defaults it to `low` via `${REASONING_EFFORT:-low}` — so an empty value (`REASONING_EFFORT=""`) is **coerced to `low`, not omitted**, and the current job always sends a `reasoning_effort` value (default `low`). Consequence: the two non-reasoning models above receive `reasoning_effort=low` in the request body under the current job (harmless if vLLM ignores the param; if vLLM rejects it for a non-reasoning model, true omission needs a one-line sbatch change — a code change, tracked separately, out of scope for this docs-only step).
+
+Any other model works with the same env vars:
+
+- `MODEL_ID` — the served model name (`--served-model-name`); it is also the model
+  label in the JSONL filenames and in the local `results.db` rows.
+- `HF_REPO` — the HuggingFace repo id vLLM loads (default `openai/gpt-oss-120b`).
+- `TP_SIZE` — tensor-parallel size (default 2, one per A100).
+- `REASONING_EFFORT` — `low`/`medium`/`high` (default `low`). The CLI omits the `reasoning_effort` param when the flag is *unset*, but the current job always passes it, so `""` becomes `low` (see the note below), not an omission.
+- `MAX_TOKENS` (default 4096) — a truncated response (`finish_reason=length`) is a
+  retryable per-paper error; raise it if you see truncation.
+- `PAPER_LIMIT` — screen only the first N papers (smoke test; empty = full corpus).
+
+**2× A100-80 GB budget rule of thumb:** FP8 ≈ 1 byte per parameter, so with TP=2 the
+ceiling is a ≈160 B-param FP8 model (both targets above sit under it). Anything
+larger needs a different quantization (smaller) or more GPUs / higher `TP_SIZE`.
+
+**vLLM version note (important):** `vllm.sif` must know the model architecture.
+`gpt-oss-120b`, Nemotron-3 (`nemotron_h` MoE) and Mistral-3 (`mistral3` MoE) all
+need a recent vLLM (≥ 0.11.x for gpt-oss; check
+`apptainer exec vllm.sif vllm --version` on the login node). If a model fails to load
+with an "unsupported architecture" error, rebuild the image:
+`apptainer build /shared/$USER/jobs/vllm.sif docker://vllm/vllm-openai:latest`, then
+re-run the job (the `screening.db` checkpoint preserves any progress).
+
+## Step E — collect + ingest locally
+
+Substitute your `MODEL_ID` (the served model name) in the paths below:
+```
+rsync -avz ${USER}@FAITH_LOGIN:/shared/$USER/jobs/results/${MODEL_ID}/ data/evals/
+.venv/bin/python -m cli.eval ingest \
+  data/evals/llm_${MODEL_ID}_p1_1.jsonl data/evals/llm_${MODEL_ID}_p2_1.jsonl \
+  data/evals/llm_${MODEL_ID}_p3_1.jsonl data/evals/llm_${MODEL_ID}_p4_1.jsonl \
+  data/evals/llm_${MODEL_ID}_p5_1.jsonl --db results.db
+```
+For the concrete gpt-oss-120b example, the verification queries, and why the JSONL
+is the transfer vehicle, see **Data transfer: cluster → local results.db** below.
+
+## Data transfer: cluster → local results.db
+
+The transfer happens **after each model's job finishes** (one model at a time):
+(1) rsync that model's JSONL dir down, (2) ingest the 5 files into `results.db`,
+(3) verify. Exact commands (gpt-oss-120b as the example — substitute the model id):
+
+```
+rsync -avz ${USER}@FAITH_LOGIN:/shared/$USER/jobs/results/gpt-oss-120b/ data/evals/
+.venv/bin/python -m cli.eval ingest \
+  data/evals/llm_gpt-oss-120b_p1_1.jsonl data/evals/llm_gpt-oss-120b_p2_1.jsonl \
+  data/evals/llm_gpt-oss-120b_p3_1.jsonl data/evals/llm_gpt-oss-120b_p4_1.jsonl \
+  data/evals/llm_gpt-oss-120b_p5_1.jsonl --db results.db
+.venv/bin/python -m cli.eval runs --db results.db
+.venv/bin/python -c "import sqlite3; c=sqlite3.connect('results.db'); [print(r) for r in c.execute(\"SELECT r.model, r.prompt_id, COUNT(*) FROM evals e JOIN eval_runs r ON e.run_id=r.id WHERE r.model='gpt-oss-120b' GROUP BY r.prompt_id\")]"
+```
+
+Expect 5 new runs, 4992 evals each.
+
+**Why JSONL and not the cluster DB:** the slim `screening.db` on `/shared` is a
+*checkpoint/working* DB for the job (crash-resume, dedup). The JSONL files are the
+complete, auditable, id-ordered artifact — the transfer vehicle. Ingest is
+**idempotent** (runs are looked up by `(method, model, prompt_id, temperature, run)`;
+eval rows upsert on `(run_id, paper_id)`), so re-running the ingest after a partial
+pull is safe. After all 3 models: `results.db` holds 5 models × 5 prompts = 25 LLM
+runs (10 existing + 15 new) + 5 baselines.
+
+## Resume & failure semantics
+- Every successful LLM call is checkpointed into `screening.db` (shared FS) **immediately**;
+  re-submitting the same job resumes — done papers are skipped, zero re-calls.
+- A paper that exhausts its 3 retries is omitted and warned in the log; re-submit to retry just those.
+- vLLM startup failures: check the `.err` file + `squeue`; raise `VLLM_ENGINE_READY_TIMEOUT_S`
+  (env) if model download is slow (HF cache under `/local/$USER/cache/huggingface`).
+
+## Troubleshooting
+| Symptom | Likely cause / action |
+|---|---|
+| Health-wait timeout | Model still loading or node issue — check `.err`, resubmit. |
+| Client `ConnectionRefused` | vLLM died — check `.err`, resubmit; checkpoint preserves progress. |
+| Ceph slowness | DB on `/shared` by design for checkpoint persistence; single writer, per-paper inserts — seconds of overhead is expected. |
+| Time limit hit | Split prompts across jobs (Step D). |
+| Post-mortem | `sacct -j JOBID --format JOBID,State,ExitCode,Elapsed` |
+
+## Security
+- `api_key.txt` is `chmod 600` and is read **only at job start**; no secret is committed.
+- The sbatch never runs `set -x` and never echoes the key.
+- The key is passed to the client container via `--env LLM_API_KEY` only (never a command-line argument), so it is not visible in `ps`/`/proc/*/cmdline` on shared nodes.
+- Job logs under `/shared/$USER/jobs/logs` may contain the endpoint but never the key —
+  tighten with `chmod 700 /shared/$USER/jobs/logs` if desired.

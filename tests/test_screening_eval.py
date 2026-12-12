@@ -52,9 +52,10 @@ VALID_RESULT = {
 # Fake OpenAI-compatible client
 # ---------------------------------------------------------------------------
 
-def _fake_response(content, usage, model="model-x", fingerprint="fp-123"):
+def _fake_response(content, usage, model="model-x", fingerprint="fp-123", finish_reason="stop"):
     return SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+        choices=[SimpleNamespace(message=SimpleNamespace(content=content),
+                                 finish_reason=finish_reason)],
         usage=usage,
         model=model,
         system_fingerprint=fingerprint,
@@ -228,6 +229,146 @@ def test_query_llm_usage_without_details_maps_core_tokens_only():
     assert call.total_tokens == 30
     assert call.reasoning_tokens is None
     assert call.cached_prompt_tokens is None
+
+
+# ---------------------------------------------------------------------------
+# TASK-018 step 1: reasoning-model support (max_tokens / reasoning_effort / truncation)
+# ---------------------------------------------------------------------------
+
+def test_query_llm_passes_max_tokens_and_reasoning_effort():
+    client, captured = _fake_client()
+    screening.query_llm(
+        client, "m", "SYS", "T", "A",
+        max_tokens=4096, reasoning_effort="low",
+    )
+    kwargs = captured["create_calls"][0]
+    assert kwargs["max_tokens"] == 4096
+    assert kwargs["extra_body"] == {"reasoning_effort": "low"}
+
+
+def test_query_llm_omits_max_tokens_and_extra_body_by_default():
+    client, captured = _fake_client()
+    screening.query_llm(client, "m", "SYS", "T", "A")
+    kwargs = captured["create_calls"][0]
+    assert "max_tokens" not in kwargs
+    assert "extra_body" not in kwargs
+
+
+def test_query_llm_truncated_response_raises():
+    # finish_reason="length" makes truncation a retryable per-paper failure.
+    response = _fake_response(json.dumps(VALID_RESULT), _fake_usage(), finish_reason="length")
+    client, _ = _fake_client(response=response)
+    with pytest.raises(RuntimeError, match=r"(?i)truncat|length"):
+        screening.query_llm(client, "m", "SYS", "T", "A")
+
+
+def test_screen_to_jsonl_threads_max_tokens_and_reasoning_effort(tmp_path):
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        out = tmp_path / "evals_reasoning.jsonl"
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out, [1], prompt_id="P1",
+            max_tokens=4096, reasoning_effort="low",
+        )
+        assert n == 2
+    finally:
+        conn.close()
+    assert captured["create_calls"]
+    for kwargs in captured["create_calls"]:
+        assert kwargs["max_tokens"] == 4096
+        assert kwargs["extra_body"] == {"reasoning_effort": "low"}
+
+
+def test_screen_to_jsonl_response_format_override_none(tmp_path):
+    # P1 defaults to json_object; the "none" override drops it for every call.
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        out = tmp_path / "evals_none.jsonl"
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out, [1], prompt_id="P1",
+            response_format_override="none",
+        )
+        assert n == 2
+    finally:
+        conn.close()
+    assert captured["create_calls"]
+    for kwargs in captured["create_calls"]:
+        assert "response_format" not in kwargs
+
+
+def test_screen_to_jsonl_response_format_override_json_object_on_p3(tmp_path):
+    # P3 defaults to unconstrained; the "json_object" override forces it.
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        out = tmp_path / "evals_p3_forced.jsonl"
+        n = screening.screen_to_jsonl(
+            conn, client, "m", "SYS", out, [1], prompt_id="P3",
+            response_format_override="json_object",
+        )
+        assert n == 2
+    finally:
+        conn.close()
+    assert captured["create_calls"]
+    for kwargs in captured["create_calls"]:
+        assert kwargs["response_format"] == {"type": "json_object"}
+
+
+def test_screen_to_jsonl_invalid_reasoning_effort_raises(tmp_path):
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        out = tmp_path / "bad_effort.jsonl"
+        with pytest.raises(ValueError, match="reasoning_effort"):
+            screening.screen_to_jsonl(
+                conn, client, "m", "SYS", out, [1], prompt_id="P1",
+                reasoning_effort="ultra",
+            )
+    finally:
+        conn.close()
+    assert captured["create_calls"] == []
+    assert not out.exists()
+
+
+def test_screen_to_jsonl_invalid_response_format_override_raises(tmp_path):
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        out = tmp_path / "bad_format.jsonl"
+        with pytest.raises(ValueError, match="response_format_override"):
+            screening.screen_to_jsonl(
+                conn, client, "m", "SYS", out, [1], prompt_id="P1",
+                response_format_override="text",
+            )
+    finally:
+        conn.close()
+    assert captured["create_calls"] == []
+    assert not out.exists()
+
+
+def test_screen_to_jsonl_non_positive_max_tokens_raises(tmp_path):
+    client, captured = _fake_client()
+    conn = sqlite3.connect(":memory:")
+    try:
+        _seed_v2(conn, n_papers=2, n_queries=2)
+        for bad in (0, -5):
+            out = tmp_path / f"bad_maxtok_{bad}.jsonl"
+            with pytest.raises(ValueError, match="max_tokens"):
+                screening.screen_to_jsonl(
+                    conn, client, "m", "SYS", out, [1], prompt_id="P1",
+                    max_tokens=bad,
+                )
+            assert captured["create_calls"] == []
+            assert not out.exists()
+    finally:
+        conn.close()
 
 
 # ---------------------------------------------------------------------------

@@ -42,12 +42,17 @@ in-scope ∪ hybrid as the positive class; it is computed over the continuous
 `evals.score`, not the threshold decision, and is reproducible via
 `docs/prewritten_sql_statements.md` (statement #9 tallies, #11 kept-binary P/R).
 
-**Grid status (2026-12-08):** the **2-model LLM grid — 10 runs, prompts p1–p5 ×
-`gemma4-31b-it` & `qwen38-27b` — is complete at replication 1** (runs 5–8 and
-17–22 above). The third model, `qwen-agentworld-35b-a3b` (the deferred rows in the
-table), has no runs yet, and replications 2–3 required by the run-≥3 protocol are
-planned for the 10 completed cells (and the 5 deferred ones once they run); the full
-15-configuration grid is therefore **not** complete.
+**Grid status (2026-12-11):** the **2-model FAITH grid — 10 runs, prompts p1–p5 ×
+`gemma4-31b-it` & `qwen38-27b` — is complete** (runs 5–8 and 17–22 above).
+**15 further LLM runs are pending on the FAITH HPC** (TASK-018):
+`gpt-oss-120b`, `nemotron-3-super`, `mistral-small-4` × p1–p5, served by a user
+vLLM via the co-located Apptainer job (`docs/slurm_client.md`, Decision 16). The
+deferred third grid model `qwen-agentworld-35b-a3b` (the deferred rows in the table)
+has no runs yet, and replications 2–3 required by the run-≥3 protocol remain
+planned for the completed cells; the full 15-configuration grid is therefore **not**
+complete. After the 15 HPC runs land, `results.db` holds **5 models × 5 prompts =
+25 LLM runs (10 existing + 15 new) + 5 baselines**, and the **5 family-distinct
+raters of Decision 15 are in place** (Qwen, Gemma, OpenAI, NVIDIA, Mistral).
 Per-model and per-prompt classification analysis (confusion matrices, cross-model agreement, hard cases, insights): `docs/llm_classification_analysis.md`.
 
 ### `run id` vs `run_index`
