@@ -163,6 +163,7 @@ runs (10 existing + 15 new) + 5 baselines.
 | Ceph slowness | DB on `/shared` by design for checkpoint persistence; single writer, per-paper inserts — seconds of overhead is expected. |
 | Time limit hit | Split prompts across jobs (Step D). |
 | Post-mortem | `sacct -j JOBID --format JOBID,State,ExitCode,Elapsed` |
+| Client `srun` retries `Requested nodes are busy` (no per-paper output) | Do NOT `srun` the client in a single-node job — it deadlocks behind the vLLM step. The shipped sbatch already runs the client apptainer directly (no `srun`). If you see this, confirm the client line has no `srun` prefix. |
 
 ## Security
 - `api_key.txt` is `chmod 600` and is read **only at job start**; no secret is committed.

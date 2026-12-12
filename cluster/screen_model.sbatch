@@ -16,6 +16,9 @@
 # http://localhost:${VLLM_PORT}/v1 (Apptainer shares the host net ns — no SSH tunnel).
 # Screens every prompt in PROMPTS, checkpointing each successful call into the shared
 # slim DB (data/corpus/screening.db) for resume; JSONL lands in /shared/$USER/jobs/results/${MODEL_ID}/.
+# All job lines are timestamped; each prompt's client stdout/stderr is captured in
+# /shared/$USER/jobs/logs/screen_<model>_<prompt>_<run>.log. Fail-fast: the job exits 1
+# if a prompt fails or writes 0 records without a full resume — re-submit to resume.
 # On exit a trap stops vLLM. Set MODEL_ID / HF_REPO / TP_SIZE to serve any model; the
 # explicit --base-url means the model need not be in config/eval_models.json. Runbook:
 # docs/slurm_client.md. Env vars (override at sbatch time) with defaults:
@@ -49,14 +52,26 @@ HF_HOME="${CACHE_ROOT}/huggingface/"
 VLLM_HOME="${JOBDIR}/vllm_home"
 VLLM_ENGINE_READY_TIMEOUT_S="${VLLM_ENGINE_READY_TIMEOUT_S:-3600}"
 MAX_WAIT="${MAX_WAIT:-3600}"
+JOB_START_EPOCH="$(date +%s)"
+
+# --- logging helpers (timestamped, greppable; land in the job .out/.err) -------
+log() {
+    echo "[$(date '+%H:%M:%S')] $*"
+}
+err() {
+    echo "[$(date '+%H:%M:%S')] ERROR: $*" >&2
+}
+die() {
+    err "$*"
+    exit 1
+}
 
 mkdir -p "${OUT_DIR}" "${LOG_DIR}"
+log "JOB START model=${MODEL_ID} repo=${HF_REPO} TP=${TP_SIZE} prompts='${PROMPTS}' concurrency=${CONCURRENCY} max_tokens=${MAX_TOKENS:-none} reasoning_effort=${REASONING_EFFORT:-none} timeout=${TIMEOUT}s run=${RUN} limit=${PAPER_LIMIT:-full} out=${OUT_DIR} logs=${LOG_DIR}"
 
 for required in "${PUF_SIF}" "${VLLM_SIF}" "${API_KEY_FILE}" "${PUF_DIR}/data/corpus/screening.db" "${PUF_DIR}/cli/eval.py"; do
     if [ ! -f "${required}" ]; then
-        echo "ERROR: required file not found: ${required}" >&2
-        echo "  Prepare it first (see docs/slurm_client.md)." >&2
-        exit 1
+        die "required file not found: ${required} (prepare it first — see docs/slurm_client.md)"
     fi
 done
 
@@ -72,6 +87,7 @@ PY
 
 VLLM_PID="" ENDPOINT_FILE=""
 cleanup() {
+    rc=$?
     if [ -n "${VLLM_PID}" ]; then
         kill -TERM "${VLLM_PID}" 2>/dev/null || true
         for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -82,6 +98,8 @@ cleanup() {
         wait "${VLLM_PID}" 2>/dev/null || true
     fi
     rm -f "${ENDPOINT_FILE}" 2>/dev/null || true
+    # Always-visible end state: how the job stopped and where to inspect.
+    log "JOB END (exit ${rc}) — 0: all prompts finished; 1: fail-fast (see ERROR lines above); 143: cancelled/timeout. JSONL checkpoints under ${OUT_DIR} survive; re-submit to resume."
     return 0
 }
 trap cleanup EXIT
@@ -90,6 +108,7 @@ trap 'exit 143' TERM INT
 VLLM_API_KEY="$(cat "${API_KEY_FILE}")"
 VLLM_PORT="$(find_free_port)"
 mkdir -p "${VLLM_HOME}" "${HF_HOME}"
+log "Starting vLLM: sif=${VLLM_SIF} repo=${HF_REPO} port=${VLLM_PORT} TP=${TP_SIZE} engine-ready-timeout=${VLLM_ENGINE_READY_TIMEOUT_S}s (vLLM stderr goes to the job .err file)"
 
 srun apptainer exec --nv --home "${VLLM_HOME}" \
     --env HF_HOME="${HF_HOME}" --env VLLM_ENGINE_READY_TIMEOUT_S="${VLLM_ENGINE_READY_TIMEOUT_S}" \
@@ -102,27 +121,30 @@ VLLM_PID=$!
 
 # --- wait for vLLM to become healthy -----------------------------------------
 ENDPOINT_FILE="${LOG_DIR}/vllm_endpoint_${VLLM_PORT}.txt"
+VLLM_ERR_FILE="${LOG_DIR}/puf-screen_${SLURM_JOBID:-?}.err"
 health_url="http://localhost:${VLLM_PORT}/health"
-echo "Waiting for vLLM health at ${health_url} (up to ${MAX_WAIT}s)..."
+log "Waiting for vLLM health at ${health_url} (up to ${MAX_WAIT}s)..."
 waited=0
 while [ "${waited}" -lt "${MAX_WAIT}" ]; do
     if curl -sf "${health_url}" >/dev/null 2>&1; then
-        echo "vLLM health OK after ${waited}s"
+        log "vLLM health OK after ${waited}s"
         break
     fi
     if ! kill -0 "${VLLM_PID}" 2>/dev/null; then
-        echo "ERROR: vLLM process ${VLLM_PID} died during startup. Check the .err file." >&2
+        err "vLLM process ${VLLM_PID} died during startup — last 40 lines of ${VLLM_ERR_FILE}:"
+        tail -n 40 "${VLLM_ERR_FILE}" >&2 2>/dev/null || true
         exit 1
     fi
     sleep 10
     waited=$((waited + 10))
 done
 if [ "${waited}" -ge "${MAX_WAIT}" ]; then
-    echo "ERROR: vLLM did not become healthy within ${MAX_WAIT}s." >&2
+    err "vLLM did not become healthy within ${MAX_WAIT}s — last 40 lines of ${VLLM_ERR_FILE}:"
+    tail -n 40 "${VLLM_ERR_FILE}" >&2 2>/dev/null || true
     exit 1
 fi
 echo "http://localhost:${VLLM_PORT}/v1" > "${ENDPOINT_FILE}"
-echo "vLLM READY at http://localhost:${VLLM_PORT}/v1  model=${MODEL_ID} prompts=${PROMPTS} reasoning_effort=${REASONING_EFFORT:-none} max_tokens=${MAX_TOKENS:-none} limit=${PAPER_LIMIT:-full}"
+log "vLLM READY at http://localhost:${VLLM_PORT}/v1  model=${MODEL_ID} prompts=${PROMPTS} reasoning_effort=${REASONING_EFFORT:-none} max_tokens=${MAX_TOKENS:-none} limit=${PAPER_LIMIT:-full}"
 # --- screening client loop ---------------------------------------------------
 extra_args=()
 if [ -n "${REASONING_EFFORT}" ]; then
@@ -133,24 +155,41 @@ if [ -n "${MAX_TOKENS}" ]; then
 fi
 for prompt_id in ${PROMPTS}; do
     out_file="/output/llm_${MODEL_ID}_${prompt_id}_${RUN}.jsonl"
-    echo "=== Screening ${MODEL_ID} / ${prompt_id} -> ${out_file} ==="
-    srun apptainer exec --no-home --cwd /workspace \
+    prompt_log="${LOG_DIR}/screen_${MODEL_ID}_${prompt_id}_${RUN}.log"
+    log "=== Screening ${MODEL_ID} / ${prompt_id} -> ${out_file} (client log: ${prompt_log}) ==="
+    # No `srun` here on purpose: a second Slurm step in this single-node batch job
+    # deadlocks on "Requested nodes are busy" (the vLLM step holds the allocation).
+    # The client needs no GPU, so run apptainer directly as a child of the batch step.
+    set +e
+    apptainer exec --no-home --cwd /workspace \
         --bind "${PUF_DIR}:/workspace" --bind "${OUT_DIR}:/output" \
-        --env LLM_API_KEY="${VLLM_API_KEY}" "${PUF_SIF}" \
+        --env LLM_API_KEY="${VLLM_API_KEY}" --env PYTHONUNBUFFERED=1 "${PUF_SIF}" \
         python -m cli.eval screen \
         --model "${MODEL_ID}" --base-url "http://localhost:${VLLM_PORT}/v1" \
         --prompt-id "${prompt_id}" --out "${out_file}" \
         --db /workspace/data/corpus/screening.db --concurrency "${CONCURRENCY}" \
         ${extra_args[@]+"${extra_args[@]}"} \
-        --timeout "${TIMEOUT}" --run "${RUN}" ${PAPER_LIMIT:+--limit "${PAPER_LIMIT}"}
-    echo "--- prompt ${prompt_id} done: $(wc -l < "${OUT_DIR}/llm_${MODEL_ID}_${prompt_id}_${RUN}.jsonl") lines ---"
+        --timeout "${TIMEOUT}" --run "${RUN}" ${PAPER_LIMIT:+--limit "${PAPER_LIMIT}"} \
+        2>&1 | tee "${prompt_log}"
+    client_rc=${PIPESTATUS[0]}
+    set -e
+    client_done=$(wc -l < "${OUT_DIR}/llm_${MODEL_ID}_${prompt_id}_${RUN}.jsonl" 2>/dev/null) || client_done=0
+    if [ "${client_rc}" -ne 0 ]; then
+        err "prompt ${prompt_id} FAILED: client exit ${client_rc} — see ${prompt_log}. Stopping the job (vLLM is torn down); fix and re-submit — the checkpoint resumes from where it left off."
+        exit 1
+    fi
+    if [ "${client_done}" -eq 0 ] && ! grep -q "nothing to screen" "${prompt_log}"; then
+        err "prompt ${prompt_id} wrote 0 records and is not a full resume — see ${prompt_log}. Stopping the job to avoid a wasted multi-hour run; re-submit after fixing (checkpoint preserves progress)."
+        exit 1
+    fi
+    log "--- prompt ${prompt_id} done: ${client_done} records -> ${OUT_DIR}/llm_${MODEL_ID}_${prompt_id}_${RUN}.jsonl ---"
 done
 
 # --- final summary -----------------------------------------------------------
-echo "=== Final summary: ${MODEL_ID} ==="
+log "=== Final summary: ${MODEL_ID} (job runtime: $(( ($(date +%s) - JOB_START_EPOCH) / 60 )) min) ==="
 for f in ${OUT_DIR}/llm_${MODEL_ID}_*.jsonl; do
     if [ -e "${f}" ]; then
         printf "%10s  %s\n" "$(wc -l < "${f}")" "${f}"
     fi
 done
-echo "SCREENING DONE model=${MODEL_ID} prompts=${PROMPTS}"
+log "SCREENING DONE model=${MODEL_ID} prompts=${PROMPTS} — JSONL under ${OUT_DIR}; ingest locally per docs/slurm_client.md (Step E)."
