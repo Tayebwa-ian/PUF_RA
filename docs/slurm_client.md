@@ -80,7 +80,7 @@ smoke test (Step C, `PAPER_LIMIT=5 PROMPTS="p1"`) first, then the full run
 
 | Model | sbatch env (run with these) | Notes |
 |---|---|---|
-| gpt-oss-120b | `sbatch screen_model.sbatch` (all defaults) | Proven config: 2× A100, TP=2. Reasoning model → `REASONING_EFFORT=low`, `MAX_TOKENS=4096`. |
+| gpt-oss-120b | `sbatch screen_model.sbatch` (all defaults) | Proven config: 2× A100, TP=2. Reasoning model: `REASONING_EFFORT` omitted → vLLM uses the model's built-in default (medium) — decision 2026-12-12; `MAX_TOKENS=4096`. The 5 smoke papers (Step C) were evaluated the same way and are reused in the full run (same run key → no re-calls). |
 | Nemotron 3 Super | `MODEL_ID=nemotron-3-super HF_REPO=nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8 REASONING_EFFORT="" sbatch screen_model.sbatch` | 120B-A12B MoE. Use the **FP8** repo — the BF16 repo (~240 GB) does not fit 2× A100-80 GB. Non-reasoning → `REASONING_EFFORT=""` omits the flag. First run downloads ~120 GB into the HF cache (`/local/$USER/cache/huggingface`) — allow ~30–60 min of vLLM startup. |
 | Mistral Small 4 | `MODEL_ID=mistral-small-4 HF_REPO=mistralai/Mistral-Small-4-119B-2603 REASONING_EFFORT="" sbatch screen_model.sbatch` | 119B MoE, FP8 weights, Apache-2.0. Non-reasoning → `REASONING_EFFORT=""` omits the flag. Fast (few active parameters). |
 
@@ -92,7 +92,7 @@ Any other model works with the same env vars:
   label in the JSONL filenames and in the local `results.db` rows.
 - `HF_REPO` — the HuggingFace repo id vLLM loads (default `openai/gpt-oss-120b`).
 - `TP_SIZE` — tensor-parallel size (default 2, one per A100).
-- `REASONING_EFFORT` — `low`/`medium`/`high`; empty (default for non-reasoning models) omits the flag entirely (gpt-oss-120b uses `low`).
+- `REASONING_EFFORT` — `low`/`medium`/`high`; empty (default for non-reasoning models) omits the flag entirely — vLLM then applies the model's built-in default (gpt-oss-120b: medium; non-reasoning models such as nemotron-3-super / mistral-small-4: N/A).
 - `MAX_TOKENS` (default 4096) — a truncated response (`finish_reason=length`) is a
   retryable per-paper error; raise it if you see truncation.
 - `PAPER_LIMIT` — screen only the first N papers (smoke test; empty = full corpus).
