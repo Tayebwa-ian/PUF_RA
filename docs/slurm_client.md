@@ -22,16 +22,18 @@ DB (`screening.db` on `/shared`); the **JSONL is the deliverable**, ingested loc
   - `api_key.txt` — the vLLM API key; `chmod 600 api_key.txt`.
 - This repo's venv (local machine) for export/ingest: `.venv/`.
 
-## Step A — prepare locally (this machine)
-1. Export the slim screening DB:
-   ```
-   .venv/bin/python scripts/export_screening_db.py --source results.db --target screening.db
-   ```
-   Expect ~8.8 MB, 4992 papers (prints `papers=... queries=... paper_queries=...`).
-2. Rsync the repo to the cluster (root `screening.db` is NOT excluded → it ships):
-   ```
-   rsync -avz --exclude .git --exclude .venv --exclude results.db --exclude data --exclude .kilo --exclude STATE.md /home/passwd/PUF_RA/ ${USER}@FAITH_LOGIN:/shared/$USER/jobs/puf/
-   ```
+## Step A — put the repo on the cluster (login node)
+
+The slim corpus DB (`data/corpus/screening.db`, ~8.8 MB, 4992 papers) is committed to the repo, so a clone contains everything the job needs — no local export, no rsync of the DB:
+
+```
+cd /shared/$USER/jobs
+git clone <REPO_URL> puf
+```
+
+- Replace `<REPO_URL>` with the remote's clone URL (e.g. the FIM GitLab SSH/HTTPS url of this repo; `git remote -v` on any existing clone shows it).
+- If the corpus grows later: regenerate locally with `.venv/bin/python scripts/export_screening_db.py` (default target `data/corpus/screening.db`), commit + push the updated DB, then `cd puf && git pull` on the login node.
+- Alternative if you cannot clone from the login node (offline cluster): from your local machine, `rsync -avz --exclude .git --exclude .venv --exclude results.db --exclude .kilo /home/passwd/PUF_RA/ ${USER}@FAITH_LOGIN:/shared/$USER/jobs/puf/` (the committed `data/corpus/screening.db` is inside the repo, so it ships; the job validates `${PUF_DIR}/data/corpus/screening.db`).
 
 ## Step B — build the client image (login node)
 ```
@@ -78,10 +80,10 @@ smoke test (Step C, `PAPER_LIMIT=5 PROMPTS="p1"`) first, then the full run
 | Model | sbatch env (run with these) | Notes |
 |---|---|---|
 | gpt-oss-120b | `sbatch screen_model.sbatch` (all defaults) | Proven config: 2× A100, TP=2. Reasoning model → `REASONING_EFFORT=low`, `MAX_TOKENS=4096`. |
-| Nemotron 3 Super | `MODEL_ID=nemotron-3-super HF_REPO=nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8 REASONING_EFFORT="" sbatch screen_model.sbatch` | 120B-A12B MoE. Use the **FP8** repo — the BF16 repo (~240 GB) does not fit 2× A100-80 GB. Non-reasoning — see the `REASONING_EFFORT` note below (the current job **always** sends the flag). First run downloads ~120 GB into the HF cache (`/local/$USER/cache/huggingface`) — allow ~30–60 min of vLLM startup. |
-| Mistral Small 4 | `MODEL_ID=mistral-small-4 HF_REPO=mistralai/Mistral-Small-4-119B-2603 REASONING_EFFORT="" sbatch screen_model.sbatch` | 119B MoE, FP8 weights, Apache-2.0. Non-reasoning — see the `REASONING_EFFORT` note below. Fast (few active parameters). |
+| Nemotron 3 Super | `MODEL_ID=nemotron-3-super HF_REPO=nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8 REASONING_EFFORT="" sbatch screen_model.sbatch` | 120B-A12B MoE. Use the **FP8** repo — the BF16 repo (~240 GB) does not fit 2× A100-80 GB. Non-reasoning → `REASONING_EFFORT=""` omits the flag. First run downloads ~120 GB into the HF cache (`/local/$USER/cache/huggingface`) — allow ~30–60 min of vLLM startup. |
+| Mistral Small 4 | `MODEL_ID=mistral-small-4 HF_REPO=mistralai/Mistral-Small-4-119B-2603 REASONING_EFFORT="" sbatch screen_model.sbatch` | 119B MoE, FP8 weights, Apache-2.0. Non-reasoning → `REASONING_EFFORT=""` omits the flag. Fast (few active parameters). |
 
-**`REASONING_EFFORT` and non-reasoning models — code/doc note.** The CLI omits `reasoning_effort` from the request when `--reasoning-effort` is *unset* (None). But the co-located job (`cluster/screen_model.sbatch`) always passes `--reasoning-effort "${REASONING_EFFORT}"` and defaults it to `low` via `${REASONING_EFFORT:-low}` — so an empty value (`REASONING_EFFORT=""`) is **coerced to `low`, not omitted**, and the current job always sends a `reasoning_effort` value (default `low`). Consequence: the two non-reasoning models above receive `reasoning_effort=low` in the request body under the current job (harmless if vLLM ignores the param; if vLLM rejects it for a non-reasoning model, true omission needs a one-line sbatch change — a code change, tracked separately, out of scope for this docs-only step).
+**`REASONING_EFFORT` and non-reasoning models — code/doc note.** The job sends `--reasoning-effort` only when `REASONING_EFFORT` is non-empty: `cluster/screen_model.sbatch` sets `REASONING_EFFORT="${REASONING_EFFORT:-}"` (empty default) and builds the flag into the client command only when `REASONING_EFFORT`/`MAX_TOKENS` are non-empty (conditional `extra_args`). So `REASONING_EFFORT=""` genuinely omits `reasoning_effort` from the request — which is what the two non-reasoning models in the table above use. No sbatch change needed.
 
 Any other model works with the same env vars:
 
@@ -89,7 +91,7 @@ Any other model works with the same env vars:
   label in the JSONL filenames and in the local `results.db` rows.
 - `HF_REPO` — the HuggingFace repo id vLLM loads (default `openai/gpt-oss-120b`).
 - `TP_SIZE` — tensor-parallel size (default 2, one per A100).
-- `REASONING_EFFORT` — `low`/`medium`/`high` (default `low`). The CLI omits the `reasoning_effort` param when the flag is *unset*, but the current job always passes it, so `""` becomes `low` (see the note below), not an omission.
+- `REASONING_EFFORT` — `low`/`medium`/`high`; empty (default for non-reasoning models) omits the flag entirely (gpt-oss-120b uses `low`).
 - `MAX_TOKENS` (default 4096) — a truncated response (`finish_reason=length`) is a
   retryable per-paper error; raise it if you see truncation.
 - `PAPER_LIMIT` — screen only the first N papers (smoke test; empty = full corpus).
