@@ -89,6 +89,37 @@ PROMPTS="p3 p4 p5" sbatch cluster/screen_model.sbatch
 The shared `screening.db` checkpoint makes the second job skip already-done papers
 (no re-calls).
 
+## Dynamic resource sizing (per-model GPU/RAM/flags)
+
+**Why:** Slurm parses `#SBATCH` directives **before** the script body runs, so GPU/RAM/CPUs cannot be set with env vars. The file's `#SBATCH` defaults (2× `a100-sxm`, 16 cpus, 128G, 22h) suit the FP8 models that fit in ≤ ~110 GB at `TP=2`. Larger models override the resources with **sbatch command-line flags**, which take precedence over the in-file `#SBATCH` directives:
+
+    sbatch cluster/screen_model.sbatch --gres=gpu:<TYPE>:<N> --cpus-per-task=<N> --mem=<SIZE>
+
+**FAITH GPU nodes** (source: https://faith.pages.fim.uni-passau.de/public-docs/slurm/hardware/, 2026-12-13):
+
+| node | partition | GPUs (VRAM each) | GRES | node RAM | use case here |
+|---|---|---|---|---|---|
+| Kuat2 | gpu | 8× H200 SXM (141 GiB) | `h200` | 2048 GiB | DeepSeek-V4.1-Flash (763B native, ~763 GB weights) |
+| Rhaegal / Starforge | gpu | 8× A100 SXM (80 GiB) | `a100-sxm` | 1024 / 2048 GiB | TP=8 A100 fallback; the current 2×A100 jobs use these |
+| Corellia / Deathstar | short, gpu | 4× L40S / RTX A6000 (48 GiB) | `l40s` / `rtx_a6000` | 512 GiB | smaller models only |
+
+- All Nvidia nodes carry the `nvidiagpu` feature; GPU-size constraints `--constraint=gpumem.<N>gib` exist for 11/16/20/24/48/80/141 GiB (request the smallest size that fits).
+- **Budget (FAITH docs):** requesting more or larger GPUs raises your compute-budget usage and lowers the priority of subsequent jobs — request only what the model needs, and profile with `seff-gpu` if unsure.
+
+**New serving env vars** (override at sbatch time, `set -u` safe):
+
+| var | default | meaning |
+|---|---|---|
+| `MAX_MODEL_LEN` | `131072` | passed to `vllm serve --max-model-len` (max context length) |
+| `MAX_NUM_SEQS` | `64` | passed to `vllm serve --max-num-seqs` (max concurrent sequences) |
+| `EXTRA_VLLM_ARGS` | `""` (empty) | arbitrary extra `vllm serve` flags, spliced onto the serve command — e.g. `--model-impl transformers --trust-remote-code` for architectures the `vllm.sif` build (vLLM 0.31.0) lacks natively (vLLM's official Transformers modeling backend), or `--enable-expert-parallel` |
+
+**Text-only serving:** the job always passes `--language-model-only`. For multimodal repos (e.g. DeepSeek-V4.1-Flash, `Image-Text-to-Text`) this skips the vision tower, so the job serves **text inference only** and frees VRAM for KV cache — which is what screening needs.
+
+**Example (DeepSeek smoke form; finalized in the per-model matrix):**
+
+    MODEL_ID=deepseek-v4.1-flash HF_REPO=deepseek-ai/DeepSeek-V4.1-Flash-1017 TP_SIZE=8 PAPER_LIMIT=5 PROMPTS="p1" sbatch cluster/screen_model.sbatch --gres=gpu:h200:8 --cpus-per-task=64 --mem=1T
+
 ## Running other models
 
 The job is model-agnostic: every model-specific choice is made at `sbatch` time via

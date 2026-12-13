@@ -25,6 +25,8 @@
 # docs/slurm_client.md. Env vars (override at sbatch time) with defaults:
 #   MODEL_ID=gpt-oss-120b HF_REPO=openai/gpt-oss-120b TP_SIZE=2 PROMPTS="p1 p2 p3 p4 p5"
 #   CONCURRENCY=64 MAX_TOKENS=4096 REASONING_EFFORT="" (omit; empty default = not sent) TIMEOUT=300 RUN=1 PAPER_LIMIT=""
+#   MAX_MODEL_LEN=131072 MAX_NUM_SEQS=64 EXTRA_VLLM_ARGS="" (extra vllm serve flags; set -u safe)
+# GPU/RAM/CPUs: #SBATCH directives are parsed before env exists, so resources are set per-model via sbatch command-line overrides (they take precedence over the #SBATCH defaults below, which suit FP8 models up to ~110 GB on 2xA100): e.g. sbatch screen_model.sbatch --gres=gpu:h200:8 --cpus-per-task=64 --mem=1T (FAITH node table: docs/slurm_client.md §Dynamic resource sizing).
 # Security: the API key is read at runtime from ${JOBDIR}/api_key.txt (chmod 600) into a
 # shell variable; it is NEVER echoed and never appears in this file. No `set -x`; the
 # endpoint line prints host:port only.
@@ -41,6 +43,9 @@ REASONING_EFFORT="${REASONING_EFFORT:-}"
 TIMEOUT="${TIMEOUT:-300}"
 RUN="${RUN:-1}"
 PAPER_LIMIT="${PAPER_LIMIT:-}"
+MAX_MODEL_LEN="${MAX_MODEL_LEN:-131072}"
+MAX_NUM_SEQS="${MAX_NUM_SEQS:-64}"
+EXTRA_VLLM_ARGS="${EXTRA_VLLM_ARGS:-}"   # extra vllm serve flags, e.g. "--model-impl transformers --trust-remote-code"
 
 JOBDIR="/shared/${USER}/jobs"
 PUF_DIR="${JOBDIR}/puf"
@@ -134,7 +139,8 @@ if [ -n "${HF_TOKEN}" ]; then
 fi
 VLLM_PORT="$(find_free_port)"
 mkdir -p "${VLLM_HOME}" "${HF_HOME}"
-log "Starting vLLM: sif=${VLLM_SIF} repo=${HF_REPO} port=${VLLM_PORT} TP=${TP_SIZE} engine-ready-timeout=${VLLM_ENGINE_READY_TIMEOUT_S}s (vLLM stderr goes to the job .err file)"
+read -r -a EXTRA_VLLM_ARG_ARRAY <<< "${EXTRA_VLLM_ARGS}"
+log "Starting vLLM: sif=${VLLM_SIF} repo=${HF_REPO} port=${VLLM_PORT} TP=${TP_SIZE} max_model_len=${MAX_MODEL_LEN} max_num_seqs=${MAX_NUM_SEQS} extra='${EXTRA_VLLM_ARGS:-none}' engine-ready-timeout=${VLLM_ENGINE_READY_TIMEOUT_S}s (vLLM stderr goes to the job .err file)"
 
 srun apptainer exec --nv --home "${VLLM_HOME}" \
     --env HF_HOME="${HF_HOME}" --env VLLM_ENGINE_READY_TIMEOUT_S="${VLLM_ENGINE_READY_TIMEOUT_S}" \
@@ -143,7 +149,8 @@ srun apptainer exec --nv --home "${VLLM_HOME}" \
     --cwd /vllm-workspace "${VLLM_SIF}" \
     vllm serve "${HF_REPO}" --host 0.0.0.0 --port "${VLLM_PORT}" \
     --served-model-name "${MODEL_ID}" --tensor-parallel-size "${TP_SIZE}" \
-    --language-model-only --max-model-len 131072 --max-num-seqs 64 &
+    ${EXTRA_VLLM_ARG_ARRAY[@]+"${EXTRA_VLLM_ARG_ARRAY[@]}"} \
+    --language-model-only --max-model-len "${MAX_MODEL_LEN}" --max-num-seqs "${MAX_NUM_SEQS}" &
 VLLM_PID=$!
 
 # --- wait for vLLM to become healthy -----------------------------------------
