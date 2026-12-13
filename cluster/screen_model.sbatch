@@ -19,6 +19,7 @@
 # All job lines are timestamped; each prompt's client stdout/stderr is captured in
 # /shared/$USER/jobs/logs/screen_<model>_<prompt>_<run>.log. Fail-fast: the job exits 1
 # if a prompt fails or writes 0 records without a full resume — re-submit to resume.
+# Global lock: one screening job at a time, ANY model (flock on /shared/$USER/jobs/locks/screening.lock — jobs share the checkpoint DB; a second concurrent job dies fast with the holder's info — 2026-12-12 incident).
 # On exit a trap stops vLLM. Set MODEL_ID / HF_REPO / TP_SIZE to serve any model; the
 # explicit --base-url means the model need not be in config/eval_models.json. Runbook:
 # docs/slurm_client.md. Env vars (override at sbatch time) with defaults:
@@ -74,6 +75,25 @@ for required in "${PUF_SIF}" "${VLLM_SIF}" "${API_KEY_FILE}" "${PUF_DIR}/data/co
         die "required file not found: ${required} (prepare it first — see docs/slurm_client.md)"
     fi
 done
+
+LOCK_DIR="${JOBDIR}/locks"; mkdir -p "${LOCK_DIR}"
+# Global (all-model) lock: every screening job checkpoints into the same shared
+# DB (${PUF_DIR}/data/corpus/screening.db), so jobs must never run concurrently —
+# even different models (2026-12-12: two concurrent gpt-oss jobs ->
+# sqlite3.OperationalError: database is locked).
+LOCK_FILE="${LOCK_DIR}/screening.lock"; LOCK_INFO="${LOCK_FILE}.info"
+if command -v flock >/dev/null 2>&1; then
+    exec 9>>"${LOCK_FILE}"
+    if flock -n 9; then
+        printf 'job=%s host=%s started=%s model=%s\n' "${SLURM_JOBID:-local}" "$(hostname)" "$(date -Is)" "${MODEL_ID}" > "${LOCK_INFO}"
+        log "Lock acquired: ${LOCK_FILE} (holder: job=${SLURM_JOBID:-local} host=$(hostname) model=${MODEL_ID})"
+    else
+        cat "${LOCK_INFO}" 2>/dev/null || true
+        die "another screening job holds the global lock (see ${LOCK_INFO}) — all screening jobs share one checkpoint DB and must run one at a time (any model): check squeue/sacct, wait for the holder to finish, or scancel it if it is stuck (its JSONL + DB checkpoint survive; re-submit to resume)"
+    fi
+else
+    log "flock not found — global lock DISABLED for this job; do not run two screening jobs concurrently (2026-12-12 incident: concurrent jobs corrupted the shared checkpoint DB via 'database is locked')"
+fi
 
 find_free_port() {
     python3 - <<'PY'

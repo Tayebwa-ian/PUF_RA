@@ -169,6 +169,7 @@ runs (10 existing + 15 new) + 5 baselines.
 ## Resume & failure semantics
 - Every successful LLM call is checkpointed into `screening.db` (shared FS) **immediately**;
   re-submitting the same job resumes — done papers are skipped, zero re-calls.
+- **One job at a time (global lock):** `screen_model.sbatch` takes an exclusive `flock` on `/shared/$USER/jobs/locks/screening.lock` (auto-released when the job exits, even on SIGKILL). Every screening job — any model — checkpoints into the same shared `screening.db`, so a concurrent second job (any `MODEL_ID`) exits 1 in seconds with the holder's job/model info. (Incident 2026-12-12: two concurrent gpt-oss jobs — the second hit `sqlite3.OperationalError: database is locked` in `get_connection`; the checkpoint preserved the survivor's progress. The lock was per-model at first; it went global 2026-12-13 because different-model jobs share the same checkpoint DB.)
 - A paper that exhausts its 3 retries is omitted and warned in the log; re-submit to retry just those.
 - vLLM startup failures: check the `.err` file + `squeue`; raise `VLLM_ENGINE_READY_TIMEOUT_S`
   (env) if model download is slow (HF cache under `/local/$USER/cache/huggingface`).
@@ -186,6 +187,7 @@ runs (10 existing + 15 new) + 5 baselines.
 | Time limit hit | Split prompts across jobs (Step D). |
 | Post-mortem | `sacct -j JOBID --format JOBID,State,ExitCode,Elapsed` |
 | Client `srun` retries `Requested nodes are busy` (no per-paper output) | Do NOT `srun` the client in a single-node job — it deadlocks behind the vLLM step. The shipped sbatch already runs the client apptainer directly (no `srun`). If you see this, confirm the client line has no `srun` prefix. |
+| Another job holds the model lock (`flock` refusal with holder jobid in the `.out`) | Two screening jobs were submitted — the guard dies the second fast instead of letting it race the shared checkpoint DB (2026-12-12 double-submit incident: concurrent jobs → `database is locked`). Check `squeue --me` / `sacct -j <jobid>`; wait for the holder to finish or `scancel` it if stuck (JSONL + checkpoint survive), then re-submit. |
 
 ## Security
 - `api_key.txt` is `chmod 600` and is read **only at job start**; no secret is committed.
