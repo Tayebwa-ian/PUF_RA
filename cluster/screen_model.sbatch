@@ -141,7 +141,7 @@ VLLM_PID=$!
 
 # --- wait for vLLM to become healthy -----------------------------------------
 ENDPOINT_FILE="${LOG_DIR}/vllm_endpoint_${VLLM_PORT}.txt"
-VLLM_ERR_FILE="${LOG_DIR}/puf-screen_${SLURM_JOBID:-?}.err"
+VLLM_ERR_FILE="${LOG_DIR}/${SLURM_JOB_NAME:-puf-screen}_${SLURM_JOBID:-?}.err"
 health_url="http://localhost:${VLLM_PORT}/health"
 log "Waiting for vLLM health at ${health_url} (up to ${MAX_WAIT}s)..."
 waited=0
