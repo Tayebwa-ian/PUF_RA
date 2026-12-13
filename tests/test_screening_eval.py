@@ -187,6 +187,49 @@ def test_query_llm_garbage_response_raises_runtime_error():
         screening.query_llm(client, "m", "SYS", "T", "A")
 
 
+def test_query_llm_parse_failure_logs_raw_diagnostic(capsys):
+    # 200-OK, untruncated response with no parseable JSON: the RuntimeError
+    # must propagate unchanged and a bounded raw-response diagnostic must be
+    # logged to stdout (what the model actually returned).
+    content = "I cannot classify this paper."
+    client, _ = _fake_client(content=content, usage=_fake_usage(completion_tokens=42))
+    with pytest.raises(RuntimeError, match="Model response contains no valid JSON object"):
+        screening.query_llm(client, "m", "SYS", "T", "A")
+    out = capsys.readouterr().out
+    assert "JSON parse failure diagnostic" in out
+    assert "finish_reason='stop'" in out
+    assert "completion_tokens=42" in out
+    assert "content_len=" in out
+    assert f"content_prefix={content[:800]!r}" in out
+
+
+def test_query_llm_parse_failure_diagnostic_shows_reasoning_field(capsys):
+    # A message carrying a `reasoning` attribute surfaces it as present.
+    content = "I cannot classify this paper."
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(
+            message=SimpleNamespace(content=content, reasoning="thinking..."),
+            finish_reason="stop",
+        )],
+        usage=_fake_usage(completion_tokens=42),
+        model="model-x",
+        system_fingerprint="fp-123",
+    )
+    client, _ = _fake_client(response=response)
+    with pytest.raises(RuntimeError, match="Model response contains no valid JSON object"):
+        screening.query_llm(client, "m", "SYS", "T", "A")
+    out = capsys.readouterr().out
+    assert "JSON parse failure diagnostic" in out
+    assert "reasoning_field=present" in out
+
+
+def test_query_llm_success_does_not_log_diagnostic(capsys):
+    client, _ = _fake_client()
+    call = screening.query_llm(client, "m", "SYS", "T", "A")
+    assert call.result == VALID_RESULT
+    assert "JSON parse failure diagnostic" not in capsys.readouterr().out
+
+
 def test_query_llm_falls_back_to_requested_model_when_not_echoed():
     client, _ = _fake_client(model=None)
     call = screening.query_llm(client, "requested-model", "SYS", "T", "A")

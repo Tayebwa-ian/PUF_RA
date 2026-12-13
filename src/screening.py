@@ -237,9 +237,24 @@ def query_llm(
             "raise max_tokens so the completion is not cut off."
         )
 
-    result = _extract_json(response.choices[0].message.content or "")
-
     usage = getattr(response, "usage", None)
+
+    content = response.choices[0].message.content or ""
+    try:
+        result = _extract_json(content)
+    except RuntimeError:
+        message = response.choices[0].message
+        reasoning_field = getattr(message, "reasoning", None)
+        print(
+            f"  JSON parse failure diagnostic: finish_reason={finish_reason!r} "
+            f"completion_tokens={getattr(usage, 'completion_tokens', None)} "
+            f"reasoning_tokens={getattr(getattr(usage, 'completion_tokens_details', None), 'reasoning_tokens', None)} "
+            f"content_len={len(content)} "
+            f"reasoning_field={'present (' + str(len(str(reasoning_field))) + ' chars)' if reasoning_field else 'absent'} "
+            f"content_prefix={content[:800]!r}"
+        )
+        raise
+
     prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
     completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
     total_tokens = int(getattr(usage, "total_tokens", 0) or 0)
