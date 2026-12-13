@@ -12,7 +12,7 @@ attack), or `hybrid` (side-channel + ML) — using an OpenAI-compatible API. It 
 
 These three classes are **shared by every method in the study** — the
 deterministic keyword/BM25/hybrid baseline, the embedding baseline (octen-embedding-8b), and the
-15 LLM configurations all emit them, so their decisions are comparable under one
+25 LLM configurations all emit them, so their decisions are comparable under one
 `eval_run_id` namespace (`evals.run_id = eval_runs.id`; see
 [`docs/evaluation.md`](evaluation.md) and [`docs/analysis.md`](analysis.md)). The
 LLM prompts are one of several screening aids under evaluation, not the only
@@ -187,6 +187,26 @@ the full 15-config grid.
 - **Throughput:** ~12.4s per 5-call batch at concurrency 5 -> full 15-config
   grid (4,992 papers x 15 = 74,880 calls) estimated ~52h wall at concurrency 5
   (proportionally less at higher concurrency, subject to endpoint limits).
+
+## Thinking / reasoning level per model
+
+| Model | Served by | Thinking level | Measured evidence (runs in `results.db` / `data/evals`) |
+|---|---|---|---|
+| `qwen38-27b` | FAITH shared API (vLLM 0.29.0, TP=2) | **Server-side thinking active on every call** — hidden reasoning tokens on all requests, regardless of prompt (thinking is endpoint behavior; the client sends no reasoning flag). | All 24,960 records (5×4,992) have `reasoning_tokens > 0`; per-prompt sums 688,408 (p1) / 701,415 (p2) / 923,356 (p3) / 803,054 (p4) / 899,973 (p5), max 7,440/paper; fingerprint `vllm-0.29.0-tp2-374bd135`. |
+| `gemma4-31b-it` | FAITH shared API (vLLM 0.29.0, TP=2) | **No recorded thinking** — `reasoning_tokens = 0` on every record; p3/p5 chain-of-thought appears in the visible completion text only. | All 24,960 records have `reasoning_tokens = 0` (integer, not null); fingerprint `vllm-0.29.0-tp2-0332c36f`. |
+| `gpt-oss-120b` | FAITH HPC, in-cluster vLLM 0.31.0, TP=2 | **Model default (medium)** — `REASONING_EFFORT` deliberately omitted so vLLM applies gpt-oss's built-in default; the study neither raises nor lowers it. | Decision 2026-12-12 (smoke job 5529853: vLLM 0.31.0, `GptOssForCausalLM`, `gpt_oss_mxfp4`); all 5 runs ingested 2026-12-13 (eval_runs 23–27): all 24,960 records have `reasoning_tokens > 0` — per-prompt sums 356,466 (p1) / 393,206 (p2) / 393,650 (p3) / 479,018 (p4) / 465,002 (p5), max 727/paper; fingerprint `vllm-0.31.0-tp2-720bfcc6`. |
+| `nemotron-3-super` | FAITH HPC, in-cluster vLLM, TP=2 | **None recorded — treated as non-thinking** (no reasoning budget); flag omitted (`REASONING_EFFORT=""`). Caveat: 2026-12-13, its unconstrained prompts p3/p5 lost 34/242 papers to JSON-parse failures while p1/p2/p4 (forced JSON) were complete — root cause under investigation via the raw-response diagnostic (commit 39ef245). | Expected `reasoning_tokens` 0/null in its JSONL once run. |
+| `mistral-small-4` | FAITH HPC, in-cluster vLLM, TP=2 | **None recorded — treated as non-thinking**; flag omitted. (p3/p5 parse-behavior pending its run's outcome, see the nemotron row.) | Same. |
+
+- `qwen38-27b`'s hidden thinking is constant across the 5 prompts — the prompts only
+  restructure the **visible** output; the thinking cost/latency is an intrinsic
+  property of this model on this endpoint.
+- For `gemma4-31b-it` the CoT prompts (p2–p5) elicit reasoning inside the visible
+  completion, while for `qwen38-27b` p3/p5 add a visible `<thinking>` block **on top**
+  of the hidden thinking.
+- For the 3 HPC models the thinking level is a fixed serving property (per the
+  table), so cross-model prompt comparisons hold each model's reasoning behavior
+  constant.
 
 ## Verification
 

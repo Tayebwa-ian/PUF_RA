@@ -9,11 +9,6 @@
       "id": "gemma4-31b-it",
       "base_url_env": "LLM_BASE_URL",
       "api_key_env": "LLM_API_KEY"
-    },
-    {
-      "id": "qwen-agentworld-35b-a3b",
-      "base_url_env": "LLM_BASE_URL",
-      "api_key_env": "LLM_API_KEY"
     }
   ],
   "prompts": [
@@ -23,5 +18,5 @@
     "P4",
     "P5"
   ],
-  "note": "The 3 models of the 15-configuration (5 prompts x 3 LLMs) evaluation grid (Uni Passau FAITH endpoint). Env vars carry the secrets (base URL and API key); they are never stored in this file."
+  "note": "The 2 FAITH-shared-API models of the 25-configuration (5 prompts x 5 LLMs) evaluation grid (Uni Passau FAITH endpoint). The other 3 grid LLMs (gpt-oss-120b, nemotron-3-super, mistral-small-4) are served by the FAITH-HPC vLLM job and deliberately not registered here (Decisions 16/17, docs/slurm_client.md). Env vars carry the secrets (base URL and API key); they are never stored in this file."
 }

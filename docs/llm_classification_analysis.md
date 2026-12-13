@@ -23,10 +23,12 @@ so 31 kept-positives).
   - (a) **Replication 1 only** — cross-replication stability (the run-≥3
     protocol) is NOT yet established; every LLM number here is a
     single-replicate point estimate.
-  - (b) **2 of the 3 configured FAITH-grid models** —
-    `qwen-agentworld-35b-a3b` is not yet run; the 3 HPC-hosted models
-    (`gpt-oss-120b`, `nemotron-3-super`, `mistral-small-4`) are outside this
-    analysis's scope (pending runs — Decision 16, `docs/slurm_client.md`).
+  - (b) **Scope of the LLM grid** — both configured FAITH-grid models are
+    covered above; the original third FAITH-grid model (the qwen-family world
+    model) was removed from the grid on 2026-12-12 (Decision 17, same Qwen
+    family as `qwen38-27b`). The 3 HPC-hosted models (`gpt-oss-120b`,
+    `nemotron-3-super`, `mistral-small-4`) are the remaining LLM runs (Decision
+    16, `docs/slurm_client.md`).
   - (c) **Gold n=50** — small; decision metrics are point estimates.
 
 ## 1. Selectivity (full corpus, 4,992 papers)

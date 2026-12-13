@@ -31,11 +31,6 @@ on 2026-11-30 (see below); a pre-deletion backup is at
 | 14 | baseline_hybrid | deterministic / n/a | 0.19 | 5 | 0.6367 | 0.9394 | 1.0000 | 0.9688 | Current deterministic **hybrid** (0.4 keyword + 0.6 BM25) baseline |
 | 15 | embedding | octen-embedding-8b / n/a | 0.13 | 5 | 0.6638 | 0.9394 | 1.0000 | 0.9688 | **Superseded provenance** embedding run — scored against the pre-drift live topic vector, cut at the pre-re-derivation threshold 0.13; kept for provenance, **not** the canonical embedding result |
 | 16 | embedding | octen-embedding-8b / n/a | 0.12 | 6 | 0.6808 | 0.9394 | 1.0000 | 0.9688 | **Canonical** embedding baseline — current cached topic vector + re-derived threshold 0.12 (recall_beta sweep on the corrected gold) |
-| — | llm | `qwen-agentworld-35b-a3b` / `p1` | — | — | — | — | — | — | **not yet run (deferred)** — third model |
-| — | llm | `qwen-agentworld-35b-a3b` / `p2` | — | — | — | — | — | — | **not yet run (deferred)** — third model |
-| — | llm | `qwen-agentworld-35b-a3b` / `p3` | — | — | — | — | — | — | **not yet run (deferred)** — third model |
-| — | llm | `qwen-agentworld-35b-a3b` / `p4` | — | — | — | — | — | — | **not yet run (deferred)** — third model |
-| — | llm | `qwen-agentworld-35b-a3b` / `p5` | — | — | — | — | — | — | **not yet run (deferred)** — third model |
 
 AUC(kept) is the rank-based ROC-AUC over the 50 gold papers with KEPT =
 in-scope ∪ hybrid as the positive class; it is computed over the continuous
@@ -47,11 +42,13 @@ in-scope ∪ hybrid as the positive class; it is computed over the continuous
 **15 further LLM runs are pending on the FAITH HPC** (TASK-018):
 `gpt-oss-120b`, `nemotron-3-super`, `mistral-small-4` × p1–p5, served by a user
 vLLM via the co-located Apptainer job (`docs/slurm_client.md`, Decision 16). The
-deferred third grid model `qwen-agentworld-35b-a3b` (the deferred rows in the table)
-has no runs yet; full replications 2–3 of the grid are **superseded** by
-Decision 15 (budget-aware stratified human-review sampling with LLM-consensus
-labels replaces the run-≥3 replication program); the full 15-configuration
-grid is therefore **not** complete. After the 15 HPC runs land, `results.db` holds **5 models × 5 prompts =
+original third grid model (the qwen-family world model) was removed from the study
+on 2026-12-12 (Decision 17 — same Qwen family as `qwen38-27b`; it never had a
+run). The LLM comparison set is therefore **25 configurations = 5 prompts ×
+5 LLMs**;
+full replications 2–3 were **superseded** by Decision 15 (budget-aware stratified
+human-review sampling replaces the run-≥3 replication program), so the grid is not
+extended beyond run 1. After the 15 HPC runs land, `results.db` holds **5 models × 5 prompts =
 25 LLM runs (10 existing + 15 new) + 5 baselines**, and the **5 family-distinct
 raters of Decision 15 are in place** (Qwen, Gemma, OpenAI, NVIDIA, Mistral).
 Per-model and per-prompt classification analysis (confusion matrices, cross-model agreement, hard cases, insights): `docs/llm_classification_analysis.md`.

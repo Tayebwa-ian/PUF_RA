@@ -102,7 +102,7 @@ PUF_RA/
 │   └── eval.py              # puf eval <subcommand>
 ├── config/
 │   ├── prompts.py           # the five screening prompts (p1-p5)
-│   └── eval_models.json     # Configurable LLM registry (15 LLM configs: 5 prompts × 3 LLMs)
+│   └── eval_models.json     # Configurable LLM registry (2 of 25 LLM configs: 5 prompts × 5 LLMs — 2 FAITH-API models here, 3 via the FAITH-HPC vLLM job)
 ├── data/
 │   ├── ground_truth/        # Human gold labels (you + co-annotator)
 │   └── evals/              # Eval JSONL (baselines + LLM prompts)

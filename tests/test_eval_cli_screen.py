@@ -29,11 +29,12 @@ DUMMY_API_KEY = "dummy-key"
 # ---------------------------------------------------------------------------
 
 def test_list_configured_models_reads_real_config_file():
-    """The real config file registers exactly the 3 models of the 3x3 grid."""
+    """The real config file registers exactly the 2 FAITH-shared-API models
+    of the 5x5 grid (Decision 17)."""
     models = list_configured_models()
-    assert len(models) == 3
+    assert len(models) == 2
     assert all(isinstance(m, str) and m for m in models)
-    assert len(set(models)) == 3
+    assert len(set(models)) == 2
 
 
 def test_resolve_model_endpoint_from_env(monkeypatch):

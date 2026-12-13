@@ -639,3 +639,38 @@ config edit per run).
   transfer). The client/endpoint semantics live in `docs/llm_screening.md`
   (section "Model, endpoint, and secrets") and `docs/evaluation.md` (section
   "LLM screening: model-agnostic endpoint & reasoning models").
+
+## Decision 17: Remove qwen-agentworld-35b-a3b from the grid; document per-model thinking levels
+
+**Context:** The original grid was 15 configurations (5 prompts × 3 FAITH-shared-API
+models: `qwen38-27b`, `gemma4-31b-it`, `qwen-agentworld-35b-a3b`). On 2026-12-12 the
+user decided to remove `qwen-agentworld-35b-a3b` permanently: it is from the same
+Qwen model family as `qwen38-27b`, so it duplicated a family instead of adding one,
+while the 3 HPC models (Decision 16) bring 3 further distinct families. This is
+consistent with Decision 15, which already excluded the qwen-family world model as a
+consensus rater. The world model had **zero** screening runs in `results.db` (only
+deferred doc rows), so no data changes follow.
+
+**Decision:**
+
+1. `qwen-agentworld-35b-a3b` is removed from `config/eval_models.json` and from all
+   docs; it is never to be screened.
+2. The LLM comparison set is **25 configurations = 5 prompts × 5 LLMs**:
+   `qwen38-27b` + `gemma4-31b-it` (FAITH shared API, `config/eval_models.json`) and
+   `gpt-oss-120b`, `nemotron-3-super`, `mistral-small-4` (FAITH-HPC vLLM job,
+   Decision 16; deliberately not in `eval_models.json`). The 5 models are 5 distinct
+   families (Qwen, Gemma, OpenAI, NVIDIA, Mistral) — identical to Decision 15's
+   rater set.
+3. Per-model thinking/reasoning levels are documented in
+   `docs/llm_screening.md` §"Thinking / reasoning level per model":
+   `qwen38-27b` has server-side thinking active on every call (measured: 24,960/24,960
+   records with `reasoning_tokens > 0`); `gemma4-31b-it` has no recorded thinking
+   (24,960/24,960 = 0); `gpt-oss-120b` runs at the model default (medium) with
+   `REASONING_EFFORT` deliberately omitted; `nemotron-3-super` / `mistral-small-4`
+   are non-thinking models (flag omitted).
+4. No `results.db` data is affected.
+
+**Consequences:**
+- AGENTS.md "Methods compared" line updated 15 → 25 configurations (this decision is
+  the sign-off record for that locked-text change).
+- Grid tracking in `docs/runs_summary.md` moves to the 5×5 framing.
