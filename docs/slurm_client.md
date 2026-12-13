@@ -99,7 +99,8 @@ smoke test (Step C, `PAPER_LIMIT=5 PROMPTS="p1"`) first, then the full run
 | Model | sbatch env (run with these) | Notes |
 |---|---|---|
 | gpt-oss-120b | `sbatch screen_model.sbatch` (all defaults) | Proven config: 2× A100, TP=2. Reasoning model: `REASONING_EFFORT` omitted → vLLM uses the model's built-in default (medium) — decision 2026-12-12; `MAX_TOKENS=4096`. The 5 smoke papers (Step C) were evaluated the same way and are reused in the full run (same run key → no re-calls). |
-| Nemotron 3 Super | `MODEL_ID=nemotron-3-super HF_REPO=nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8 REASONING_EFFORT="" sbatch screen_model.sbatch` | 120B-A12B MoE. Use the **FP8** repo — the BF16 repo (~240 GB) does not fit 2× A100-80 GB. Non-reasoning → `REASONING_EFFORT=""` omits the flag. First run downloads ~120 GB into the HF cache (`/local/$USER/cache/huggingface`) — allow ~30–60 min of vLLM startup. |
+| Nemotron 3 Super | `MODEL_ID=nemotron-3-super HF_REPO=nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8 REASONING_EFFORT="" sbatch screen_model.sbatch` | **Replaced — excluded from analysis (Decision 18).** Screened 2026-12-13 with 127 omissions on p3/p5 (reasoning-model degeneration under unconstrained CoT — `docs/failure_findings.md`). Runs kept in `results.db` for provenance; do not submit new nemotron runs. |
+| llama4-scout | `MODEL_ID=llama4-scout HF_REPO=meta-llama/Llama-4-Scout-17B-16E-Instruct-FP8 REASONING_EFFORT="" sbatch screen_model.sbatch` | Meta Llama 4 Scout — 109.4B MoE, 17B active (fast), non-reasoning → flag omitted. Use the **FP8** repo (~109 GB; the BF16 repo ~219 GB does not fit 2× A100-80 GB). **Gated repo:** accept the Llama 4 license on Hugging Face, save the token to `hf_token.txt` (`chmod 600`) — see *Gated models* below. First run downloads ~110 GB (allow ~30–60 min). Replacement for nemotron-3-super (Decision 18). |
 | Mistral Small 4 | `MODEL_ID=mistral-small-4 HF_REPO=mistralai/Mistral-Small-4-119B-2603 REASONING_EFFORT="" sbatch screen_model.sbatch` | 119B MoE, FP8 weights, Apache-2.0. Non-reasoning → `REASONING_EFFORT=""` omits the flag. Fast (few active parameters). |
 
 **`REASONING_EFFORT` and non-reasoning models — code/doc note.** The job sends `--reasoning-effort` only when `REASONING_EFFORT` is non-empty: `cluster/screen_model.sbatch` sets `REASONING_EFFORT="${REASONING_EFFORT:-}"` (empty default) and builds the flag into the client command only when `REASONING_EFFORT`/`MAX_TOKENS` are non-empty (conditional `extra_args`). So `REASONING_EFFORT=""` genuinely omits `reasoning_effort` from the request — which is what the two non-reasoning models in the table above use. No sbatch change needed.
@@ -126,6 +127,16 @@ need a recent vLLM (≥ 0.11.x for gpt-oss; check
 with an "unsupported architecture" error, rebuild the image:
 `apptainer build /shared/$USER/jobs/vllm.sif docker://vllm/vllm-openai:latest`, then
 re-run the job (the `screening.db` checkpoint preserves any progress).
+
+## Gated models (Hugging Face token)
+
+The job reads an optional `${JOBDIR}/hf_token.txt` and, when present, passes it to
+vLLM as `HF_TOKEN` — the same hygiene as `api_key.txt` (read at job start, `chmod 600`,
+never echoed, never committed). Without it, gated Hugging Face repos (e.g. the Llama 4
+family) fail to download. For `llama4-scout`: accept the Llama 4 license on the model's
+Hugging Face page, create a fine-grained (or read) access token, save it to
+`/shared/$USER/jobs/hf_token.txt` with `chmod 600 hf_token.txt`, then submit the job as
+usual — the token is picked up automatically.
 
 ## Step E — collect + ingest locally
 

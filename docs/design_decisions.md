@@ -674,3 +674,58 @@ deferred doc rows), so no data changes follow.
 - AGENTS.md "Methods compared" line updated 15 → 25 configurations (this decision is
   the sign-off record for that locked-text change).
 - Grid tracking in `docs/runs_summary.md` moves to the 5×5 framing.
+
+## Decision 18: nemotron-3-super excluded from analysis; replaced by llama4-scout (2026-12-13)
+
+**Context:** On 2026-12-13 the nemotron-3-super HPC screening (5 runs, prompts
+p1–p5) completed with **127 / 24,960 (0.51%) papers unanswered** — 6 on p3 and
+121 on p5. The full investigation is in `docs/failure_findings.md`; the short
+version: nemotron-3-super is a **reasoning model** whose unconstrained
+chain-of-thought generation degenerated on the two prompts that drop
+`response_format=json_object` (p3 / p5) — it emitted a prose scratchpad plus an
+unclosed `<thinking>` block and terminated mid-thinking
+(`finish_reason=stop`, ~355–387 completion tokens, no JSON object anywhere in the
+full response). Its vLLM serving does **not** separate the reasoning tokens
+(`reasoning_tokens=None`, `reasoning` field absent), unlike gpt-oss-120b (the
+other reasoning-capable model), where vLLM separates the reasoning and the model
+closes its thinking. The other four models — both reasoning-capable
+(gpt-oss-120b) and non-reasoning (gemma4-31b-it, mistral-small-4) — are
+**complete** on p3 / p5 (24,960/24,960 each), so the failures are
+**nemotron-specific**: not a client bug, not a configuration error, not
+content-triggered, and not load-related. The omissions are a *format* failure,
+not a *comprehension* failure — the prose often states the correct decision. The
+earlier "non-thinking" label for nemotron in the docs was wrong; the
+raw-response diagnostic (commit `39ef245`) corrected it.
+
+**Decision (2026-12-13, user):**
+
+1. **Omissions accepted — no re-run.** A `json_object`-only re-run of just the
+   127 missing papers was considered and rejected: it would make the p3 / p5
+   treatment non-uniform (two response formats in one prompt's data) and create a
+   mixed run that is not comparable with the rest of the grid.
+2. **nemotron-3-super's 5 runs (24,833 evals) are ingested into `results.db` and
+   RETAINED for provenance, but EXCLUDED from all analysis.** Every analysis must
+   filter them out — grid comparisons, the Decision-15 consensus k-rule, and
+   agreement statistics alike.
+3. **The HPC 5th-family slot is filled by `llama4-scout`** (Meta Llama 4 Scout,
+   109.4B MoE / 17B active, FP8, non-reasoning) — config + runbook in
+   `docs/slurm_client.md`.
+4. **The Decision-15 consensus rater set (open parameter ②) is now**
+   `qwen38-27b`, `gemma4-31b-it`, `gpt-oss-120b`, `mistral-small-4`,
+   `llama4-scout` — 5 distinct families (Qwen, Gemma, OpenAI, Mistral, Meta).
+   Meta replaces NVIDIA. The k-rule (k ≥ 3 of 5 → kept) is **unchanged**;
+   nemotron's votes are **never used**.
+
+**Consequences:**
+- `docs/runs_summary.md` grid tracking: nemotron-3-super's 5 runs (24,833 evals)
+  are retained in the DB for provenance and **excluded from all analysis**; the
+  5th HPC family is now `llama4-scout` (pending).
+- AGENTS.md "Methods compared" bullet updated (this decision is the sign-off
+  record for that locked-text change): the HPC-model list is now
+  `gpt-oss-120b`, `mistral-small-4`, `llama4-scout`, with a note that
+  nemotron-3-super was screened but is excluded from analysis (Decisions
+  16/17/18; `docs/failure_findings.md`).
+- The 25-configuration analysis set is **5 models × 5 prompts** with
+  `llama4-scout` pending. After the nemotron-3-super ingest, `results.db` holds
+  **30 LLM runs + 5 baselines** (25 in the analysis set + 5 nemotron, the latter
+  excluded).

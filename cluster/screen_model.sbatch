@@ -28,6 +28,7 @@
 # Security: the API key is read at runtime from ${JOBDIR}/api_key.txt (chmod 600) into a
 # shell variable; it is NEVER echoed and never appears in this file. No `set -x`; the
 # endpoint line prints host:port only.
+# Optional Hugging Face token: ${JOBDIR}/hf_token.txt (chmod 600) for gated repos (e.g. Llama 4) is read at job start like api_key.txt and passed to vLLM as HF_TOKEN - never echoed or committed.
 set -euo pipefail
 
 MODEL_ID="${MODEL_ID:-gpt-oss-120b}"
@@ -126,6 +127,11 @@ trap cleanup EXIT
 trap 'exit 143' TERM INT
 # --- start vLLM --------------------------------------------------------------
 VLLM_API_KEY="$(cat "${API_KEY_FILE}")"
+HF_TOKEN="" ; if [ -f "${JOBDIR}/hf_token.txt" ]; then HF_TOKEN="$(cat "${JOBDIR}/hf_token.txt")"; fi
+HF_TOKEN_ARGS=()
+if [ -n "${HF_TOKEN}" ]; then
+    HF_TOKEN_ARGS+=(--env HF_TOKEN="${HF_TOKEN}")
+fi
 VLLM_PORT="$(find_free_port)"
 mkdir -p "${VLLM_HOME}" "${HF_HOME}"
 log "Starting vLLM: sif=${VLLM_SIF} repo=${HF_REPO} port=${VLLM_PORT} TP=${TP_SIZE} engine-ready-timeout=${VLLM_ENGINE_READY_TIMEOUT_S}s (vLLM stderr goes to the job .err file)"
@@ -133,6 +139,7 @@ log "Starting vLLM: sif=${VLLM_SIF} repo=${HF_REPO} port=${VLLM_PORT} TP=${TP_SI
 srun apptainer exec --nv --home "${VLLM_HOME}" \
     --env HF_HOME="${HF_HOME}" --env VLLM_ENGINE_READY_TIMEOUT_S="${VLLM_ENGINE_READY_TIMEOUT_S}" \
     --bind "${CACHE_ROOT}" --env VLLM_API_KEY="${VLLM_API_KEY}" \
+    ${HF_TOKEN_ARGS[@]+"${HF_TOKEN_ARGS[@]}"} \
     --cwd /vllm-workspace "${VLLM_SIF}" \
     vllm serve "${HF_REPO}" --host 0.0.0.0 --port "${VLLM_PORT}" \
     --served-model-name "${MODEL_ID}" --tensor-parallel-size "${TP_SIZE}" \

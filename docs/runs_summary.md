@@ -31,6 +31,11 @@ on 2026-11-30 (see below); a pre-deletion backup is at
 | 14 | baseline_hybrid | deterministic / n/a | 0.19 | 5 | 0.6367 | 0.9394 | 1.0000 | 0.9688 | Current deterministic **hybrid** (0.4 keyword + 0.6 BM25) baseline |
 | 15 | embedding | octen-embedding-8b / n/a | 0.13 | 5 | 0.6638 | 0.9394 | 1.0000 | 0.9688 | **Superseded provenance** embedding run — scored against the pre-drift live topic vector, cut at the pre-re-derivation threshold 0.13; kept for provenance, **not** the canonical embedding result |
 | 16 | embedding | octen-embedding-8b / n/a | 0.12 | 6 | 0.6808 | 0.9394 | 1.0000 | 0.9688 | **Canonical** embedding baseline — current cached topic vector + re-derived threshold 0.12 (recall_beta sweep on the corrected gold) |
+| — | llm | `llama4-scout` / `p1` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
+| — | llm | `llama4-scout` / `p2` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
+| — | llm | `llama4-scout` / `p3` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
+| — | llm | `llama4-scout` / `p4` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
+| — | llm | `llama4-scout` / `p5` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
 
 AUC(kept) is the rank-based ROC-AUC over the 50 gold papers with KEPT =
 in-scope ∪ hybrid as the positive class; it is computed over the continuous
@@ -41,7 +46,11 @@ in-scope ∪ hybrid as the positive class; it is computed over the continuous
 `gemma4-31b-it` & `qwen38-27b` — is complete** (runs 5–8 and 17–22 above).
 **15 further LLM runs are pending on the FAITH HPC** (TASK-018):
 `gpt-oss-120b`, `nemotron-3-super`, `mistral-small-4` × p1–p5, served by a user
-vLLM via the co-located Apptainer job (`docs/slurm_client.md`, Decision 16). The
+vLLM via the co-located Apptainer job (`docs/slurm_client.md`, Decision 16).
+`nemotron-3-super`'s 5 runs completed 2026-12-13 with 127 omissions (p3: 6, p5:
+121) and are **excluded from all analysis** (Decision 18, `docs/failure_findings.md`) —
+retained in the DB for provenance; the 5th HPC family is now **llama4-scout**
+(pending). The
 original third grid model (the qwen-family world model) was removed from the study
 on 2026-12-12 (Decision 17 — same Qwen family as `qwen38-27b`; it never had a
 run). The LLM comparison set is therefore **25 configurations = 5 prompts ×
