@@ -201,6 +201,8 @@ Hugging Face page, create a fine-grained (or read) access token, save it to
 `/shared/$USER/jobs/hf_token.txt` with `chmod 600 hf_token.txt`, then submit the job as
 usual — the token is picked up automatically.
 
+The `Starting vLLM:` log line of the job shows `hf_token=present`/`hf_token=absent` (the token value is never logged) — check it when a gated-repo download fails.
+
 ## Step E — collect + ingest locally
 
 Substitute your `MODEL_ID` (the served model name) in the paths below:

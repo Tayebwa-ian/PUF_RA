@@ -134,13 +134,15 @@ trap 'exit 143' TERM INT
 VLLM_API_KEY="$(cat "${API_KEY_FILE}")"
 HF_TOKEN="" ; if [ -f "${JOBDIR}/hf_token.txt" ]; then HF_TOKEN="$(cat "${JOBDIR}/hf_token.txt")"; fi
 HF_TOKEN_ARGS=()
+HF_TOKEN_STATE="absent"
 if [ -n "${HF_TOKEN}" ]; then
     HF_TOKEN_ARGS+=(--env HF_TOKEN="${HF_TOKEN}")
+    HF_TOKEN_STATE="present"
 fi
 VLLM_PORT="$(find_free_port)"
 mkdir -p "${VLLM_HOME}" "${HF_HOME}"
 read -r -a EXTRA_VLLM_ARG_ARRAY <<< "${EXTRA_VLLM_ARGS}"
-log "Starting vLLM: sif=${VLLM_SIF} repo=${HF_REPO} port=${VLLM_PORT} TP=${TP_SIZE} max_model_len=${MAX_MODEL_LEN} max_num_seqs=${MAX_NUM_SEQS} extra='${EXTRA_VLLM_ARGS:-none}' engine-ready-timeout=${VLLM_ENGINE_READY_TIMEOUT_S}s (vLLM stderr goes to the job .err file)"
+log "Starting vLLM: sif=${VLLM_SIF} repo=${HF_REPO} port=${VLLM_PORT} TP=${TP_SIZE} max_model_len=${MAX_MODEL_LEN} max_num_seqs=${MAX_NUM_SEQS} extra='${EXTRA_VLLM_ARGS:-none}' engine-ready-timeout=${VLLM_ENGINE_READY_TIMEOUT_S}s hf_token=${HF_TOKEN_STATE} (vLLM stderr goes to the job .err file)"
 
 srun apptainer exec --nv --home "${VLLM_HOME}" \
     --env HF_HOME="${HF_HOME}" --env VLLM_ENGINE_READY_TIMEOUT_S="${VLLM_ENGINE_READY_TIMEOUT_S}" \
