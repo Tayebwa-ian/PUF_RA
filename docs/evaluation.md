@@ -28,7 +28,7 @@ attacks on PUFs. It is the study protocol; follow it *before* tuning anything.
 
 **Methods compared (factorial) — all emit the same 3-class labels.**
 Every method (the deterministic keyword/BM25/hybrid baseline, the embedding
-baseline using the Uni Passau octen-embedding-8b API, and the 25 LLM
+baseline using the Uni Passau octen-embedding-8b API, and the 30 LLM
 configurations) assigns each paper one of the three classes `in-scope` /
 `out-of-scope` / `hybrid`, so metrics are directly comparable. **Hybrid rule:**
 a paper that combines a *physical* side-channel measurement *with* ML/modeling
@@ -36,7 +36,7 @@ a paper that combines a *physical* side-channel measurement *with* ML/modeling
 ML/modeling CRP attack stays `out-of-scope`, and a pure physical attack is
 `in-scope`.
 
-- Deterministic baseline: `keyword`, `bm25`, `hybrid` (`src/relevance.py`). **Thresholds are auto-generated and applied** once `ground_truth_consensus` is populated: `evaluate_corpus`, `puf relevance baseline` and `puf eval baseline --method embedding` derive the per-method cut-off via `src.relevance.derive_threshold(conn, method, criterion)` automatically and use it (default criterion `recall_beta`, F-beta with beta=2; `f1` and `youden` are available), falling back to the `0.15` default only when no usable consensus labels exist (inspect with `puf relevance derive-threshold --method all`). `puf eval baseline` (all four methods incl. `embedding`) accepts the same flags explicitly — `--derive-threshold`, `--criterion`, `--beta`, `--precision-floor` (plus `--run`, the repetition index recorded in the JSONL) — so a full-corpus export derives its cut-off when `--derive-threshold` is passed (an explicit `--threshold` always wins over the derivation; without ground truth it falls back to the `0.15` default). The 25 LLM configurations are **threshold-free** — they return the 3-class decision directly from the prompt. Baseline decisions are written into `evals` via `eval_store`.
+- Deterministic baseline: `keyword`, `bm25`, `hybrid` (`src/relevance.py`). **Thresholds are auto-generated and applied** once `ground_truth_consensus` is populated: `evaluate_corpus`, `puf relevance baseline` and `puf eval baseline --method embedding` derive the per-method cut-off via `src.relevance.derive_threshold(conn, method, criterion)` automatically and use it (default criterion `recall_beta`, F-beta with beta=2; `f1` and `youden` are available), falling back to the `0.15` default only when no usable consensus labels exist (inspect with `puf relevance derive-threshold --method all`). `puf eval baseline` (all four methods incl. `embedding`) accepts the same flags explicitly — `--derive-threshold`, `--criterion`, `--beta`, `--precision-floor` (plus `--run`, the repetition index recorded in the JSONL) — so a full-corpus export derives its cut-off when `--derive-threshold` is passed (an explicit `--threshold` always wins over the derivation; without ground truth it falls back to the `0.15` default). The 30 LLM configurations are **threshold-free** — they return the 3-class decision directly from the prompt. Baseline decisions are written into `evals` via `eval_store`.
 - **Embedding baseline — first-class method.** Uses the Uni Passau-hosted
   `octen-embedding-8b` model via the OpenAI-compatible API endpoint
   `https://llms.innkube.fim.uni-passau.de/v1/embeddings`. `puf eval baseline --method embedding` runs it, emits 3-class decisions, and
@@ -44,11 +44,11 @@ ML/modeling CRP attack stays `out-of-scope`, and a pure physical attack is
   `octen-embedding-8b`). It is a
   required comparison point.
 - **Uni Passau octen-embedding-8b API approach — primary method for paper embeddings storage.** Uses a hosted embedding API from Uni Passau to avoid local `sentence-transformers`, `torch`, or `loky` multiprocessing issues in Python 3.14. The API endpoint is `https://llms.innkube.fim.uni-passau.de/v1/embeddings` with model `octen-embedding-8b`. Embeddings are stored in the `paper_embeddings` table to avoid recomputation during threshold setting and classification. See `src/embeddings.py` for `get_or_compute_embedding`.
-- **25 LLM configurations = 5 prompts (P1-P5) × 5 LLMs** — 2 configured in
-  `config/eval_models.json` (FAITH shared API: `qwen38-27b`, `gemma4-31b-it`) and 3
-  (`gpt-oss-120b`, `nemotron-3-super`, `mistral-small-4`) served by the FAITH-HPC vLLM
-  job (Decision 16, `docs/slurm_client.md`; deliberately not in `eval_models.json`).
-  No hard-coded model ids in source.
+- **30 LLM configurations = 5 prompts (P1-P5) × 6 LLMs** — 2 configured in
+  `config/eval_models.json` (FAITH shared API: `qwen38-27b`, `gemma4-31b-it`) and 4
+  (`gpt-oss-120b`, `mistral-small-4`, `llama4-scout`, `deepseek-v4.1-flash`) served by
+  the FAITH-HPC vLLM job (Decisions 16/19, `docs/slurm_client.md`; deliberately not
+  in `eval_models.json`). No hard-coded model ids in source.
 
 **Ground truth (human task — you + one co-annotator):**
 - 30–50 papers, stratified across `in-scope` / `out-of-scope` / `hybrid`.
@@ -119,7 +119,7 @@ Tables (see `database_struct.sql` / `src/db_schema.py`):
 
 **Contract — `eval_runs.id` is the canonical `eval_run_id`.** It is the single
 source of truth for a run:
-- *Every* method's decisions (keyword, BM25, hybrid baseline, embedding, and all 25 LLM configs) live in `evals`, keyed by `evals.run_id = eval_runs.id`. There is one row per `(run_id, paper_id)`.
+- *Every* method's decisions (keyword, BM25, hybrid baseline, embedding, and all 30 LLM configs) live in `evals`, keyed by `evals.run_id = eval_runs.id`. There is one row per `(run_id, paper_id)`.
 - `relevance_evals` is **only** a raw-score detail (per-method continuous
   scores for the deterministic baselines) — it is *not* where run identity or
   the authoritative 3-class decisions live. Query `evals` + `eval_runs` for any

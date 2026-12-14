@@ -12,7 +12,7 @@ attack), or `hybrid` (side-channel + ML) — using an OpenAI-compatible API. It 
 
 These three classes are **shared by every method in the study** — the
 deterministic keyword/BM25/hybrid baseline, the embedding baseline (octen-embedding-8b), and the
-25 LLM configurations all emit them, so their decisions are comparable under one
+30 LLM configurations all emit them, so their decisions are comparable under one
 `eval_run_id` namespace (`evals.run_id = eval_runs.id`; see
 [`docs/evaluation.md`](evaluation.md) and [`docs/analysis.md`](analysis.md)). The
 LLM prompts are one of several screening aids under evaluation, not the only

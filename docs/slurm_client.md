@@ -237,8 +237,8 @@ Expect 5 new runs, 4992 evals each.
 complete, auditable, id-ordered artifact — the transfer vehicle. Ingest is
 **idempotent** (runs are looked up by `(method, model, prompt_id, temperature, run)`;
 eval rows upsert on `(run_id, paper_id)`), so re-running the ingest after a partial
-pull is safe. After all 3 models: `results.db` holds 5 models × 5 prompts = 25 LLM
-runs (10 existing + 15 new) + 5 baselines.
+pull is safe. After all 4 HPC models: `results.db` holds 6 models × 5 prompts = 30 LLM
+runs (2 FAITH-API + 4 HPC; + nemotron-3-super excluded, Decision 18) + 5 baselines.
 
 ## Resume & failure semantics
 - Every successful LLM call is checkpointed into `screening.db` (shared FS) **immediately**;

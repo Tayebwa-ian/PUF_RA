@@ -229,7 +229,7 @@ To adjust relevance sensitivity:
   library-level default of `export_embedding_jsonl` when called directly), and
   `evaluate`/`baseline`/`embedding` already auto-derive it. An explicit
   `--threshold` still overrides the derived value.
-- The 25 LLM methods (5×5 grid; 2 in `config/eval_models.json`, 3 via the FAITH-HPC vLLM job) are **threshold-free**: they return
+- The 30 LLM methods (6×5 grid; 2 in `config/eval_models.json`, 4 via the FAITH-HPC vLLM job) are **threshold-free**: they return
   `in-scope`/`out-of-scope`/`hybrid` directly from the prompt, so no cut-off applies.
 - Adjust `--keyword-weight` and `--bm25-weight` to change method preference.
 

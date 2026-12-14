@@ -189,7 +189,7 @@ See `database_struct.sql` for the canonical schema. Key tables:
 
 - Snowball parameters are **CLI flags**, not a config file (`--depth`, `--max-refs`, `--source`, `--direction`, `--delay`, `--max-api-calls`, `--harvest-only` / `--resolve-only`, `--no-alternate`); there is no `config/snowball.yaml`
 - `config/prompts.py` — the five screening prompts (p1 zero-shot, p2 zero-shot+CoT, p3 explicit-CoT, p4 few-shot, p5 few-shot+CoT)
-- `config/eval_models.json` — registry of the 2 FAITH-shared-API LLMs of the 5×5 (25-configuration) evaluation grid (the other 3 are served by the FAITH-HPC vLLM job — `docs/slurm_client.md`; Decision 17; configurable, no hard-coded ids)
+- `config/eval_models.json` — registry of the 2 FAITH-shared-API LLMs of the 6×5 (30-configuration) evaluation grid (the other 4 are served by the FAITH-HPC vLLM job — `docs/slurm_client.md`; Decisions 16/19; configurable, no hard-coded ids)
 - API keys are passed via CLI arguments or the named env vars (e.g. `LLM_API_KEY`); never stored in the repo
 
 ## Error Handling
