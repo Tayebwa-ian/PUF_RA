@@ -18,5 +18,5 @@
     "P4",
     "P5"
   ],
-  "note": "The 2 FAITH-shared-API models of the 30-configuration (5 prompts x 6 LLMs) evaluation grid (Uni Passau FAITH endpoint). The other 4 grid LLMs (gpt-oss-120b, mistral-small-4, llama4-scout, deepseek-v4.1-flash) are served by the FAITH-HPC vLLM job and deliberately not registered here (Decisions 16/19, docs/slurm_client.md). Env vars carry the secrets (base URL and API key); they are never stored in this file."
+  "note": "The 2 FAITH-shared-API models of the 30-configuration (5 prompts x 6 LLMs) evaluation grid (Uni Passau FAITH endpoint). The other 4 grid LLMs (gpt-oss-120b, mistral-small-4, llama-4-scout, deepseek-v4.1-flash) are served by the FAITH-HPC vLLM job and deliberately not registered here (Decisions 16/19, docs/slurm_client.md). Env vars carry the secrets (base URL and API key); they are never stored in this file."
 }

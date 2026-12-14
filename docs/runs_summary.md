@@ -31,11 +31,11 @@ on 2026-11-30 (see below); a pre-deletion backup is at
 | 14 | baseline_hybrid | deterministic / n/a | 0.19 | 5 | 0.6367 | 0.9394 | 1.0000 | 0.9688 | Current deterministic **hybrid** (0.4 keyword + 0.6 BM25) baseline |
 | 15 | embedding | octen-embedding-8b / n/a | 0.13 | 5 | 0.6638 | 0.9394 | 1.0000 | 0.9688 | **Superseded provenance** embedding run — scored against the pre-drift live topic vector, cut at the pre-re-derivation threshold 0.13; kept for provenance, **not** the canonical embedding result |
 | 16 | embedding | octen-embedding-8b / n/a | 0.12 | 6 | 0.6808 | 0.9394 | 1.0000 | 0.9688 | **Canonical** embedding baseline — current cached topic vector + re-derived threshold 0.12 (recall_beta sweep on the corrected gold) |
-| — | llm | `llama4-scout` / `p1` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
-| — | llm | `llama4-scout` / `p2` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
-| — | llm | `llama4-scout` / `p3` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
-| — | llm | `llama4-scout` / `p4` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
-| — | llm | `llama4-scout` / `p5` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
+| — | llm | `llama-4-scout` / `p1` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
+| — | llm | `llama-4-scout` / `p2` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
+| — | llm | `llama-4-scout` / `p3` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
+| — | llm | `llama-4-scout` / `p4` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
+| — | llm | `llama-4-scout` / `p5` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
 | — | llm | `deepseek-v4.1-flash` / `p1` | — | — | — | — | — | — | **not yet run — 6th model (Decision 19); FAITH HPC Kuat2 8×H200, TP=8** |
 | — | llm | `deepseek-v4.1-flash` / `p2` | — | — | — | — | — | — | **not yet run — 6th model (Decision 19); FAITH HPC Kuat2 8×H200, TP=8** |
 | — | llm | `deepseek-v4.1-flash` / `p3` | — | — | — | — | — | — | **not yet run — 6th model (Decision 19); FAITH HPC Kuat2 8×H200, TP=8** |
@@ -62,7 +62,7 @@ configurations = 5 prompts × 6 LLMs** (Decision 19: the 6th model is
 `deepseek-v4.1-flash`, added 2026-12-13); full replications 2–3 were
 **superseded** by Decision 15 (budget-aware stratified human-review sampling
 replaces the run-≥3 replication program), so the grid is not extended beyond
-run 1. With `llama4-scout` (Decision 18) and `deepseek-v4.1-flash`
+run 1. With `llama-4-scout` (Decision 18) and `deepseek-v4.1-flash`
 (Decision 19) still pending, **10 LLM runs remain**; after they land,
 `results.db` holds **35 LLM runs in the analysis set (6 models × 5 prompts) +
 5 baselines = 40 runs total** (35 in analysis + the 5 excluded nemotron

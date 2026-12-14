@@ -13,7 +13,7 @@
 > client bug, **not** a configuration error, **not** content-triggered, and **not**
 > load-related. The omissions were **accepted on 2026-12-13** (no re-run). The
 > nemotron runs are retained in `results.db` but **excluded from all analysis**
-> (Decision 18); nemotron-3-super's study slot is filled by `llama4-scout`
+> (Decision 18); nemotron-3-super's study slot is filled by `llama-4-scout`
 > (Meta Llama 4 Scout).
 
 ## Symptom
@@ -151,8 +151,8 @@ behavior.
   must filter them out — grid comparisons, the Decision-15 consensus k-rule, and
   agreement statistics alike. This is recorded as **Decision 18** in
   `docs/design_decisions.md`.
-- **Replacement:** the HPC 5th-family slot is filled by **llama4-scout** (Meta
-  Llama 4 Scout, 109.4B MoE / 17B active, FP8, non-reasoning). Config + runbook:
+- **Replacement:** the HPC 5th-family slot is filled by **llama-4-scout** (Meta
+  Llama 4 Scout, 109.4B MoE / 17B active, native BF16, non-reasoning) (2026-12-14 correction: the Scout release is native BF16, ~217 GB; the earlier FP8 label referred to a community variant we do not serve — see docs/slurm_client.md). Config + runbook:
   `docs/slurm_client.md`.
 
 ## Lessons

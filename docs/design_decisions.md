@@ -675,7 +675,7 @@ deferred doc rows), so no data changes follow.
   the sign-off record for that locked-text change).
 - Grid tracking in `docs/runs_summary.md` moves to the 5×5 framing.
 
-## Decision 18: nemotron-3-super excluded from analysis; replaced by llama4-scout (2026-12-13)
+## Decision 18: nemotron-3-super excluded from analysis; replaced by llama-4-scout (2026-12-13)
 
 **Context:** On 2026-12-13 the nemotron-3-super HPC screening (5 runs, prompts
 p1–p5) completed with **127 / 24,960 (0.51%) papers unanswered** — 6 on p3 and
@@ -707,33 +707,33 @@ raw-response diagnostic (commit `39ef245`) corrected it.
    RETAINED for provenance, but EXCLUDED from all analysis.** Every analysis must
    filter them out — grid comparisons, the Decision-15 consensus k-rule, and
    agreement statistics alike.
-3. **The HPC 5th-family slot is filled by `llama4-scout`** (Meta Llama 4 Scout,
-   109.4B MoE / 17B active, FP8, non-reasoning) — config + runbook in
+3. **The HPC 5th-family slot is filled by `llama-4-scout`** (Meta Llama 4 Scout,
+   109.4B MoE / 17B active, native BF16, non-reasoning) (2026-12-14 factual correction: the official Llama 4 Scout release is native BF16, ~217 GB — not the community FP8 variant; the model card was re-verified that day. See docs/slurm_client.md.) — config + runbook in
    `docs/slurm_client.md`.
 4. **The Decision-15 consensus rater set (open parameter ②) is now**
    `qwen38-27b`, `gemma4-31b-it`, `gpt-oss-120b`, `mistral-small-4`,
-   `llama4-scout` — 5 distinct families (Qwen, Gemma, OpenAI, Mistral, Meta).
+   `llama-4-scout` — 5 distinct families (Qwen, Gemma, OpenAI, Mistral, Meta).
    Meta replaces NVIDIA. The k-rule (k ≥ 3 of 5 → kept) is **unchanged**;
    nemotron's votes are **never used**.
 
 **Consequences:**
 - `docs/runs_summary.md` grid tracking: nemotron-3-super's 5 runs (24,833 evals)
   are retained in the DB for provenance and **excluded from all analysis**; the
-  5th HPC family is now `llama4-scout` (pending).
+  5th HPC family is now `llama-4-scout` (pending).
 - AGENTS.md "Methods compared" bullet updated (this decision is the sign-off
   record for that locked-text change): the HPC-model list is now
-  `gpt-oss-120b`, `mistral-small-4`, `llama4-scout`, with a note that
+  `gpt-oss-120b`, `mistral-small-4`, `llama-4-scout`, with a note that
   nemotron-3-super was screened but is excluded from analysis (Decisions
   16/17/18; `docs/failure_findings.md`).
 - The 25-configuration analysis set is **5 models × 5 prompts** with
-  `llama4-scout` pending. After the nemotron-3-super ingest, `results.db` holds
+  `llama-4-scout` pending. After the nemotron-3-super ingest, `results.db` holds
   **30 LLM runs + 5 baselines** (25 in the analysis set + 5 nemotron, the latter
   excluded).
 
 ## Decision 19: Grid expands to 6 LLMs (30 configurations); DeepSeek-V4.1-Flash on FAITH Kuat2 8×H200 (2026-12-13)
 
 **Context:** The 5-LLM set (Decisions 16/17/18) is complete except
-`llama4-scout` (pending). The user added **DeepSeek-V4.1-Flash** as a 6th,
+`llama-4-scout` (pending). The user added **DeepSeek-V4.1-Flash** as a 6th,
 more powerful model class, with the instruction to "just run the version that
 gets the work done". Verified specs (official HF repos, 2026-12-13):
 `deepseek-ai/DeepSeek-V4.1-Flash-1017` — MIT license, **763B parameters**,
@@ -750,7 +750,7 @@ native release is used (no quantized artifact).
 
 1. **Grid = 6 models × 5 prompts = 30 LLM configurations + 5 baselines.** The
    model list: `qwen38-27b`, `gemma4-31b-it` (FAITH shared API) +
-   `gpt-oss-120b`, `mistral-small-4`, `llama4-scout`, `deepseek-v4.1-flash`
+   `gpt-oss-120b`, `mistral-small-4`, `llama-4-scout`, `deepseek-v4.1-flash`
    (FAITH HPC). `nemotron-3-super` remains excluded from analysis (Decision
    18); its 5 runs (24,833 evals) are retained in `results.db` for
    provenance (p3: 6 omissions, p5: 121).
@@ -768,7 +768,7 @@ native release is used (no quantized artifact).
 **Consequences:**
 - AGENTS.md "Methods compared" bullet updated 25 → 30 configurations (this
   decision is the sign-off record for that locked-text change); the HPC-model
-  list is now `gpt-oss-120b`, `mistral-small-4`, `llama4-scout`,
+  list is now `gpt-oss-120b`, `mistral-small-4`, `llama-4-scout`,
   `deepseek-v4.1-flash` (Decisions 16/17/18/19; `docs/failure_findings.md`).
 - `docs/runs_summary.md` grid tracking moves to the 30-configuration
   framing (5 `deepseek-v4.1-flash` pending rows added).

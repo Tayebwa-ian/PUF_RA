@@ -46,7 +46,7 @@ ML/modeling CRP attack stays `out-of-scope`, and a pure physical attack is
 - **Uni Passau octen-embedding-8b API approach — primary method for paper embeddings storage.** Uses a hosted embedding API from Uni Passau to avoid local `sentence-transformers`, `torch`, or `loky` multiprocessing issues in Python 3.14. The API endpoint is `https://llms.innkube.fim.uni-passau.de/v1/embeddings` with model `octen-embedding-8b`. Embeddings are stored in the `paper_embeddings` table to avoid recomputation during threshold setting and classification. See `src/embeddings.py` for `get_or_compute_embedding`.
 - **30 LLM configurations = 5 prompts (P1-P5) × 6 LLMs** — 2 configured in
   `config/eval_models.json` (FAITH shared API: `qwen38-27b`, `gemma4-31b-it`) and 4
-  (`gpt-oss-120b`, `mistral-small-4`, `llama4-scout`, `deepseek-v4.1-flash`) served by
+  (`gpt-oss-120b`, `mistral-small-4`, `llama-4-scout`, `deepseek-v4.1-flash`) served by
   the FAITH-HPC vLLM job (Decisions 16/19, `docs/slurm_client.md`; deliberately not
   in `eval_models.json`). No hard-coded model ids in source.
 

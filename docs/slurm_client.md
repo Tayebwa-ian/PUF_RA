@@ -99,7 +99,7 @@ The shared `screening.db` checkpoint makes the second job skip already-done pape
 
 | node | partition | GPUs (VRAM each) | GRES | node RAM | use case here |
 |---|---|---|---|---|---|
-| Kuat2 | gpu | 8× H200 SXM (141 GiB) | `h200` | 2048 GiB | DeepSeek-V4.1-Flash (763B native, ~763 GB weights) |
+| Kuat2 | gpu | 8× H200 SXM (141 GiB) | `h200` | 2048 GiB | DeepSeek-V4.1-Flash (763B params, ~511 GB checkpoint) |
 | Rhaegal / Starforge | gpu | 8× A100 SXM (80 GiB) | `a100-sxm` | 1024 / 2048 GiB | TP=8 A100 fallback; the current 2×A100 jobs use these |
 | Corellia / Deathstar | short, gpu | 4× L40S / RTX A6000 (48 GiB) | `l40s` / `rtx_a6000` | 512 GiB | smaller models only |
 
@@ -134,8 +134,8 @@ shared-API models need no HPC job at all — they are configured in
 | `gpt-oss-120b` | `openai/gpt-oss-120b` (gpt_oss_mxfp4) | ~60.8 GB | `sbatch cluster/screen_model.sbatch` (all defaults: 2× `a100-sxm`, 16 cpus, 128G) | 2 | defaults (`MAX_MODEL_LEN=131072`, `MAX_NUM_SEQS=64`, no `EXTRA_VLLM_ARGS`) | Measured — reasoning model: 24,960/24,960 `reasoning_tokens>0`; model default effort (`REASONING_EFFORT` omitted — decision 2026-12-12) | none | Proven config; the 5 smoke papers are reused in the full run (same run key → no re-calls) |
 | `mistral-small-4` | `mistralai/Mistral-Small-4-119B-2603` (FP8) | 119B MoE, ~119 GB (FP8) | `MODEL_ID=mistral-small-4 HF_REPO=mistralai/Mistral-Small-4-119B-2603 sbatch cluster/screen_model.sbatch` | 2 | defaults (`MAX_MODEL_LEN=131072`, `MAX_NUM_SEQS=64`, no `EXTRA_VLLM_ARGS`) | Measured — non-reasoning: 24,960/24,960 `reasoning_tokens=null` | none | Apache-2.0; fast (few active params); `REASONING_EFFORT=""` omits the flag |
 | `nemotron-3-super` | `nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8` | 120B-A12B MoE, ~120 GB (FP8) | `MODEL_ID=nemotron-3-super HF_REPO=nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8 sbatch cluster/screen_model.sbatch` | 2 | defaults (`MAX_MODEL_LEN=131072`, `MAX_NUM_SEQS=64`, no `EXTRA_VLLM_ARGS`) | Measured — reasoning model, degenerate on unconstrained CoT (127 omissions on p3/p5) | none | **EXCLUDED from analysis (Decision 18, `docs/failure_findings.md`) — provenance only; do not submit.** Runs kept in `results.db` |
-| `llama4-scout` | `meta-llama/Llama-4-Scout-17B-16E-Instruct-FP8` (FP8) | 109.4B MoE / 17B active, ~109 GB (BF16 ~219 GB does not fit 2× A100-80G) | `MODEL_ID=llama4-scout HF_REPO=meta-llama/Llama-4-Scout-17B-16E-Instruct-FP8 sbatch cluster/screen_model.sbatch` | 2 | defaults (`MAX_MODEL_LEN=131072`, `MAX_NUM_SEQS=64`, no `EXTRA_VLLM_ARGS`) | Planned — non-reasoning instruct; flag omitted | **required** — Llama 4 license, `hf_token.txt` (see *Gated models*) | Pending — replacement for nemotron-3-super (Decision 18); first run downloads ~110 GB |
-| `deepseek-v4.1-flash` | `deepseek-ai/DeepSeek-V4.1-Flash-1017` (native BF16+FP8 — no quantization) | 763B, ~763 GB (fits 8× H200-141G = 1.13 TB; 8× A100-80G = 640 GB does not fit) | `MODEL_ID=deepseek-v4.1-flash HF_REPO=deepseek-ai/DeepSeek-V4.1-Flash-1017 TP_SIZE=8 sbatch cluster/screen_model.sbatch --gres=gpu:h200:8 --cpus-per-task=64 --mem=1T` (smoke: prefix `PAPER_LIMIT=5 PROMPTS="p1"`) | 8 | `EXTRA_VLLM_ARGS="--model-impl transformers --trust-remote-code"` if `vllm.sif` (vLLM 0.31.0) lacks the new `deepseek_v41` arch tag, else rebuild the sif; `MAX_MODEL_LEN=131072` (default — repo supports 1M); `MAX_NUM_SEQS=64` (default) | Planned — REASONING model per vendor docs (thinking mode + numeric reasoning effort); `REASONING_EFFORT` omitted (model default) until the smoke run measures `reasoning_tokens` | none (MIT) | Pending — 6th model (Decision 19); smoke-before-full: p1 AND a p5 parse check (`docs/failure_findings.md`); vendor recommends temperature=1.0/top_p=1.0/max_tokens≥256K — study keeps temperature=0 (locked protocol, Decision 19) |
+| `llama-4-scout` | `meta-llama/Llama-4-Scout-17B-16E-Instruct` (native BF16 — official release, NOT the community `-FP8` variant) | 109.4B MoE / 17B active (16 experts), ~217 GB (≈202 GiB); native BF16 does not fit 2× A100-80G (160 GiB) — 4× A100-80G (320 GiB) at TP=4 is the minimum | `MODEL_ID=llama-4-scout HF_REPO=meta-llama/Llama-4-Scout-17B-16E-Instruct TP_SIZE=4 sbatch --gres=gpu:a100-sxm:4 --cpus-per-task=32 --mem=256G cluster/screen_model.sbatch` | 4 | defaults (`MAX_MODEL_LEN=131072` — native 10M context capped for screening; `MAX_NUM_SEQS=64`, no `EXTRA_VLLM_ARGS`); `--language-model-only` (job default — text-only, vision tower not loaded) | Confirmed non-reasoning (model card, 2026-12-14): `chat_template.jinja` has no thinking mode; `REASONING_EFFORT` omitted | **required** — Llama 4 license, `hf_token.txt` (see *Gated models*); the job logs `hf_token=present`/`hf_token=absent` on the `Starting vLLM:` line | Submitted 2026-12-14 (in flight) — pending completion + ingest; nemotron-3-super replacement (Decision 18); first run downloads ~217 GB into the HF cache |
+| `deepseek-v4.1-flash` | `deepseek-ai/DeepSeek-V4.1-Flash-1017` (native mixed precision — FP8 dense + FP4 experts; no separate quantization step) | 763B params (763,205,315,794); ~511 GB (475 GiB) checkpoint (fits 8× H200-141G = 1.128 TB with ~650 GiB headroom for KV + activations; 8× A100-80G = 640 GiB does not fit) | `MODEL_ID=deepseek-v4.1-flash HF_REPO=deepseek-ai/DeepSeek-V4.1-Flash-1017 TP_SIZE=8 sbatch cluster/screen_model.sbatch --gres=gpu:h200:8 --cpus-per-task=64 --mem=1T` (smoke: prefix `PAPER_LIMIT=5 PROMPTS="p1"`) | 8 | `EXTRA_VLLM_ARGS="--model-impl transformers --trust-remote-code"` if `vllm.sif` (vLLM 0.31.0) lacks the `deepseek_v41` arch tag (`DeepseekV41ForCausalLM`, transformers 5.6.0), else rebuild the sif; `MAX_MODEL_LEN=131072` (default — repo's `max_position_embeddings` is 1,048,576 (1M)); `MAX_NUM_SEQS=64` (default) | Reasoning model — thinking ON by default (numeric effort 1–100, default budget 75) when `REASONING_EFFORT` is omitted (card-verified 2026-12-14); smoke run measures `reasoning_tokens` | none (MIT) | Pending — 6th model (Decision 19); smoke-before-full: p1 AND a p5 parse check (`docs/failure_findings.md`); max_tokens watch: the study uses `MAX_TOKENS=4096` with thinking budget 75 — smoke must watch for `finish_reason=length` (truncations retryable); raise `MAX_TOKENS` for this model only if truncation is frequent; vendor recommends temperature=1.0/top_p=1.0 — study keeps temperature=0 (locked protocol, Decision 19) |
 
 **Locked shared settings (all 6 LLMs):** `temperature=0`, `run=1`, `max_tokens=4096`,
 concurrency 64 (HPC), the client's **auto** `response_format` mapping (`p1`/`p2`/`p4` →
@@ -143,18 +143,63 @@ concurrency 64 (HPC), the client's **auto** `response_format` mapping (`p1`/`p2`
 per-paper checkpointing into the shared `screening.db` (resume semantics below).
 
 **DeepSeek-V4.1-Flash serving notes.** Serve the official native checkpoint — no
-quantization: the mixed BF16+FP8 weights (~763 GB) fit 8× H200-141G (1.13 TB) on
-Kuat2 but not 8× A100-80G (640 GB). The job always passes `--language-model-only`,
-so the repo's vision tower is not loaded — serving is **text-only** (multimodal off),
-which is what screening needs. vLLM fallback order: (1) default flags; (2) if
-`vllm.sif` (vLLM 0.31.0) lacks the new `deepseek_v41` architecture tag, submit with
-`EXTRA_VLLM_ARGS="--model-impl transformers --trust-remote-code"` (vLLM's official
-Transformers modeling backend); (3) if that is insufficient, rebuild the sif.
-Smoke before full: `PAPER_LIMIT=5 PROMPTS="p1"` first, then a p5 check
-(`PAPER_LIMIT=5 PROMPTS="p5"`) — p3/p5 are unconstrained-CoT and the measured
-parse-risk class (nemotron, `docs/failure_findings.md`). Temperature deviation:
-the vendor recommends `temperature=1.0` / `top_p=1.0` / `max_tokens≥256K`; the
-study keeps `temperature=0` per the locked protocol (documented in Decision 19).
+separate quantization step: the weights are native mixed precision (dense
+weights FP8 / F8_E4M3, 204B params; MoE experts stored FP4, 557B params,
+[32,32] block scales, `scale_fmt ue8m0`; BF16/F32 remainder), and the actual
+download is ~511 GB (475 GiB) — 763B (763,205,315,794) is the parameter count,
+not the artifact size. It fits 8× H200-141G (1.128 TB) on Kuat2 with ~650 GiB
+headroom for KV cache + activations; 8× A100-80G (640 GiB) stays rejected —
+besides the footprint, Ampere (A100) has no fast FP8/FP4 kernels, so Hopper
+H200 is the serving target. The repo ships `chat_template.jinja` (plus an
+embedded jinja template in `tokenizer_config.json`) which vLLM picks up
+automatically; the card's "This release does not include a Jinja-format chat
+template" refers to the `encoding/` self-contained Python reference
+implementation only, not the repo file. The template implements thinking mode
+with a numeric reasoning effort (1–100): we omit `REASONING_EFFORT`, so it
+defaults to thinking ON with budget 75 (card-verified 2026-12-14). The job
+always passes `--language-model-only`, so the repo's vision tower is not
+loaded — serving is **text-only** (multimodal off), which is what screening
+needs. With 1 KV head (GQA) plus sliding-window/compressed sparse attention the
+KV cache per token is small — headroom is dominated by the 511 GB weights.
+vLLM fallback order: (1) default flags; (2) if `vllm.sif` (vLLM 0.31.0) lacks
+the `deepseek_v41` arch tag (`DeepseekV41ForCausalLM`, transformers 5.6.0),
+submit with `EXTRA_VLLM_ARGS="--model-impl transformers
+--trust-remote-code"` (vLLM's official Transformers modeling backend); (3) if
+that is insufficient, rebuild the sif. Context: the repo's
+`max_position_embeddings` is 1,048,576 (1M); the job's `MAX_MODEL_LEN=131072`
+default cap is fine for screening. max_tokens watch: the vendor recommends
+`max_tokens≥256K`; the study uses `MAX_TOKENS=4096` with thinking budget 75 —
+the smoke run must watch for `finish_reason=length` (truncated responses are
+retryable per paper); if truncation is frequent, raise `MAX_TOKENS` for this
+model only. Smoke before full: `PAPER_LIMIT=5 PROMPTS="p1"` first, then a p5
+check (`PAPER_LIMIT=5 PROMPTS="p5"`) — p3/p5 are unconstrained-CoT and the
+measured parse-risk class (nemotron, `docs/failure_findings.md`). Temperature
+deviation: the vendor recommends `temperature=1.0` / `top_p=1.0` /
+`max_tokens≥256K`; the study keeps `temperature=0` per the locked protocol
+(documented in Decision 19).
+
+**Llama 4 Scout serving notes.** Serve the official native BF16 checkpoint —
+`meta-llama/Llama-4-Scout-17B-16E-Instruct` — not a community variant: the model
+card's quantization section says "The Llama 4 Scout model is released as BF16
+weights" (official FP8 weights exist only for Maverick; the `-FP8` Scout repo on
+HF is a community variant and is NOT what we serve). The ~217 GB (≈202 GiB)
+weight footprint does not fit 2× A100-80G (160 GiB), so 4× A100-80G (320 GiB)
+at `TP=4` is the minimum, leaving ~110 GiB for KV cache + activations — submit
+with `MODEL_ID=llama-4-scout HF_REPO=meta-llama/Llama-4-Scout-17B-16E-Instruct TP_SIZE=4 sbatch --gres=gpu:a100-sxm:4 --cpus-per-task=32 --mem=256G cluster/screen_model.sbatch`.
+The first run downloads the full ~217 GB into the HF cache
+(`/local/$USER/cache/huggingface`). Native context is 10M tokens (Scout is the
+long-context model of the family); the job's `MAX_MODEL_LEN=131072` default cap
+is fine for screening. The repo is early-fusion multimodal
+(`Image-Text-to-Text`), so the job's `--language-model-only` flag serves
+**text-only** (vision tower not loaded) — which is what screening needs.
+Non-reasoning: the repo's `chat_template.jinja` has no thinking mode (unlike
+DeepSeek's) — confirmed by the model card (2026-12-14) — so `REASONING_EFFORT`
+is omitted. The repo is gated (manual acceptance of the Llama 4 Community
+License) → `hf_token.txt` is required; the job logs `hf_token=present` /
+`hf_token=absent` on its `Starting vLLM:` line — check it when the gated
+download fails. We deliberately do NOT use the community `-FP8` repo: the
+official native release keeps the run comparable with the other models' native
+checkpoints, and the on-the-fly int4 path is not used.
 
 ## Running other models
 
@@ -196,7 +241,7 @@ re-run the job (the `screening.db` checkpoint preserves any progress).
 The job reads an optional `${JOBDIR}/hf_token.txt` and, when present, passes it to
 vLLM as `HF_TOKEN` — the same hygiene as `api_key.txt` (read at job start, `chmod 600`,
 never echoed, never committed). Without it, gated Hugging Face repos (e.g. the Llama 4
-family) fail to download. For `llama4-scout`: accept the Llama 4 license on the model's
+family) fail to download. For `llama-4-scout`: accept the Llama 4 license on the model's
 Hugging Face page, create a fine-grained (or read) access token, save it to
 `/shared/$USER/jobs/hf_token.txt` with `chmod 600 hf_token.txt`, then submit the job as
 usual — the token is picked up automatically.

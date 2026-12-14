@@ -46,7 +46,7 @@ evaluates is itself the object of study.
   no-ground-truth fallback.
 - **Methods compared:** baseline + an **embedding baseline (Uni Passau octen-embedding-8b API)** + **30 LLM
   configurations (5 prompts × 6 LLMs)**: `qwen38-27b` + `gemma4-31b-it` (FAITH shared API, configurable via
-  `config/eval_models.json`) + `gpt-oss-120b`, `mistral-small-4`, `llama4-scout`, `deepseek-v4.1-flash` (FAITH-HPC vLLM job,
+  `config/eval_models.json`) + `gpt-oss-120b`, `mistral-small-4`, `llama-4-scout`, `deepseek-v4.1-flash` (FAITH-HPC vLLM job,
   Decision 16/17/18/19). `nemotron-3-super` was screened but is excluded from analysis (Decisions 16/17/18/19; `docs/failure_findings.md`). LLMs are **configurable** via
   `config/eval_models.json` (open-source likely, others not ruled out); never
   hard-code a model. The embedding baseline uses the Uni Passau-hosted `octen-embedding-8b` model via an OpenAI-compatible API endpoint (`https://llms.innkube.fim.uni-passau.de/v1/embeddings`), with embeddings stored in the `paper_embeddings` table to avoid recomputation.
