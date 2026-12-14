@@ -729,3 +729,50 @@ raw-response diagnostic (commit `39ef245`) corrected it.
   `llama4-scout` pending. After the nemotron-3-super ingest, `results.db` holds
   **30 LLM runs + 5 baselines** (25 in the analysis set + 5 nemotron, the latter
   excluded).
+
+## Decision 19: Grid expands to 6 LLMs (30 configurations); DeepSeek-V4.1-Flash on FAITH Kuat2 8×H200 (2026-12-13)
+
+**Context:** The 5-LLM set (Decisions 16/17/18) is complete except
+`llama4-scout` (pending). The user added **DeepSeek-V4.1-Flash** as a 6th,
+more powerful model class, with the instruction to "just run the version that
+gets the work done". Verified specs (official HF repos, 2026-12-13):
+`deepseek-ai/DeepSeek-V4.1-Flash-1017` — MIT license, **763B parameters**,
+**native mixed BF16+FP8 (~763 GB)**, 1M context, multimodal
+(Image-Text-to-Text; served text-only via the job's `--language-model-only`),
+**reasoning model** (thinking mode + numeric reasoning effort in its encoding
+reference); vendor-suggested sampling temperature=1.0 / top_p=1.0 /
+max_tokens≥256K. FAITH hardware (cluster hardware page): **Kuat2 (gpu
+partition) = 8×H200 SXM 141 GiB (1.13 TB)** — the native checkpoint fits
+WITHOUT quantization (8×A100-80G = 640 GB does not fit), so the official
+native release is used (no quantized artifact).
+
+**Decision (2026-12-13, user):**
+
+1. **Grid = 6 models × 5 prompts = 30 LLM configurations + 5 baselines.** The
+   model list: `qwen38-27b`, `gemma4-31b-it` (FAITH shared API) +
+   `gpt-oss-120b`, `mistral-small-4`, `llama4-scout`, `deepseek-v4.1-flash`
+   (FAITH HPC). `nemotron-3-super` remains excluded from analysis (Decision
+   18); its 5 runs (24,833 evals) are retained in `results.db` for
+   provenance (p3: 6 omissions, p5: 121).
+2. **DeepSeek is served natively on Kuat2 8×H200**: TP=8, single node,
+   `--language-model-only` (text-only; multimodal off),
+   `MAX_MODEL_LEN=131072` (default), `MAX_NUM_SEQS=64` (default). The submit
+   line, sizing, and the vLLM architecture fallback order are documented in
+   `docs/slurm_client.md` (Per-model configuration matrix).
+3. **temperature=0 for DeepSeek** (locked protocol). The vendor's
+   1.0/1.0/≥256K recommendation is recorded as a deviation note, not adopted.
+4. **REASONING_EFFORT is omitted for DeepSeek** (model default) until the
+   smoke run measures `reasoning_tokens` — never assume a model's reasoning
+   behavior (the nemotron mislabel lesson, `docs/failure_findings.md`).
+
+**Consequences:**
+- AGENTS.md "Methods compared" bullet updated 25 → 30 configurations (this
+  decision is the sign-off record for that locked-text change); the HPC-model
+  list is now `gpt-oss-120b`, `mistral-small-4`, `llama4-scout`,
+  `deepseek-v4.1-flash` (Decisions 16/17/18/19; `docs/failure_findings.md`).
+- `docs/runs_summary.md` grid tracking moves to the 30-configuration
+  framing (5 `deepseek-v4.1-flash` pending rows added).
+- The Decision-15 consensus rater set (open parameter ②) now has **6
+  candidate families** (Qwen, Gemma, OpenAI, Mistral, Meta, DeepSeek); one
+  family will be dropped from the 5-rater consensus when human validation
+  starts. That choice is **deferred** (documented as open), not decided here.

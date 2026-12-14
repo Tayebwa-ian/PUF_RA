@@ -120,6 +120,42 @@ The shared `screening.db` checkpoint makes the second job skip already-done pape
 
     MODEL_ID=deepseek-v4.1-flash HF_REPO=deepseek-ai/DeepSeek-V4.1-Flash-1017 TP_SIZE=8 PAPER_LIMIT=5 PROMPTS="p1" sbatch cluster/screen_model.sbatch --gres=gpu:h200:8 --cpus-per-task=64 --mem=1T
 
+## Per-model configuration matrix
+
+All six study models in one table: where each is served, the exact `sbatch`
+submit line, and the measured (or planned) reasoning behavior. The two FAITH
+shared-API models need no HPC job at all — they are configured in
+`config/eval_models.json` and screened with `puf eval screen`.
+
+| Model | HF repo (quant) | Size / VRAM | GPUs (sbatch submit line) | TP | Serving flags (EXTRA_VLLM_ARGS / MAX_MODEL_LEN / MAX_NUM_SEQS) | Reasoning (measured/planned) | HF token | Notes |
+|---|---|---|---|---|---|---|---|---|
+| `qwen38-27b` | n/a — FAITH shared LLM API | 27B, vLLM 0.29.0 behind the shared API | FAITH shared API — no HPC job (`config/eval_models.json`) | 2 (server-side) | n/a — service-managed | Measured — reasoning model: 24,960/24,960 `reasoning_tokens>0` (max 7,440); fingerprint `vllm-0.29.0-tp2-374bd135` | none | Server-side hidden thinking, always on; the client sends no reasoning flag |
+| `gemma4-31b-it` | n/a — FAITH shared LLM API | 31B, vLLM 0.29.0 behind the shared API | FAITH shared API — no HPC job (`config/eval_models.json`) | 2 (server-side) | n/a — service-managed | Measured — non-reasoning: 24,960/24,960 `reasoning_tokens=0`; fingerprint `vllm-0.29.0-tp2-0332c36f` | none | p3/p5 CoT lives in the visible completion text only |
+| `gpt-oss-120b` | `openai/gpt-oss-120b` (gpt_oss_mxfp4) | ~60.8 GB | `sbatch cluster/screen_model.sbatch` (all defaults: 2× `a100-sxm`, 16 cpus, 128G) | 2 | defaults (`MAX_MODEL_LEN=131072`, `MAX_NUM_SEQS=64`, no `EXTRA_VLLM_ARGS`) | Measured — reasoning model: 24,960/24,960 `reasoning_tokens>0`; model default effort (`REASONING_EFFORT` omitted — decision 2026-12-12) | none | Proven config; the 5 smoke papers are reused in the full run (same run key → no re-calls) |
+| `mistral-small-4` | `mistralai/Mistral-Small-4-119B-2603` (FP8) | 119B MoE, ~119 GB (FP8) | `MODEL_ID=mistral-small-4 HF_REPO=mistralai/Mistral-Small-4-119B-2603 sbatch cluster/screen_model.sbatch` | 2 | defaults (`MAX_MODEL_LEN=131072`, `MAX_NUM_SEQS=64`, no `EXTRA_VLLM_ARGS`) | Measured — non-reasoning: 24,960/24,960 `reasoning_tokens=null` | none | Apache-2.0; fast (few active params); `REASONING_EFFORT=""` omits the flag |
+| `nemotron-3-super` | `nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8` | 120B-A12B MoE, ~120 GB (FP8) | `MODEL_ID=nemotron-3-super HF_REPO=nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8 sbatch cluster/screen_model.sbatch` | 2 | defaults (`MAX_MODEL_LEN=131072`, `MAX_NUM_SEQS=64`, no `EXTRA_VLLM_ARGS`) | Measured — reasoning model, degenerate on unconstrained CoT (127 omissions on p3/p5) | none | **EXCLUDED from analysis (Decision 18, `docs/failure_findings.md`) — provenance only; do not submit.** Runs kept in `results.db` |
+| `llama4-scout` | `meta-llama/Llama-4-Scout-17B-16E-Instruct-FP8` (FP8) | 109.4B MoE / 17B active, ~109 GB (BF16 ~219 GB does not fit 2× A100-80G) | `MODEL_ID=llama4-scout HF_REPO=meta-llama/Llama-4-Scout-17B-16E-Instruct-FP8 sbatch cluster/screen_model.sbatch` | 2 | defaults (`MAX_MODEL_LEN=131072`, `MAX_NUM_SEQS=64`, no `EXTRA_VLLM_ARGS`) | Planned — non-reasoning instruct; flag omitted | **required** — Llama 4 license, `hf_token.txt` (see *Gated models*) | Pending — replacement for nemotron-3-super (Decision 18); first run downloads ~110 GB |
+| `deepseek-v4.1-flash` | `deepseek-ai/DeepSeek-V4.1-Flash-1017` (native BF16+FP8 — no quantization) | 763B, ~763 GB (fits 8× H200-141G = 1.13 TB; 8× A100-80G = 640 GB does not fit) | `MODEL_ID=deepseek-v4.1-flash HF_REPO=deepseek-ai/DeepSeek-V4.1-Flash-1017 TP_SIZE=8 sbatch cluster/screen_model.sbatch --gres=gpu:h200:8 --cpus-per-task=64 --mem=1T` (smoke: prefix `PAPER_LIMIT=5 PROMPTS="p1"`) | 8 | `EXTRA_VLLM_ARGS="--model-impl transformers --trust-remote-code"` if `vllm.sif` (vLLM 0.31.0) lacks the new `deepseek_v41` arch tag, else rebuild the sif; `MAX_MODEL_LEN=131072` (default — repo supports 1M); `MAX_NUM_SEQS=64` (default) | Planned — REASONING model per vendor docs (thinking mode + numeric reasoning effort); `REASONING_EFFORT` omitted (model default) until the smoke run measures `reasoning_tokens` | none (MIT) | Pending — 6th model (Decision 19); smoke-before-full: p1 AND a p5 parse check (`docs/failure_findings.md`); vendor recommends temperature=1.0/top_p=1.0/max_tokens≥256K — study keeps temperature=0 (locked protocol, Decision 19) |
+
+**Locked shared settings (all 6 LLMs):** `temperature=0`, `run=1`, `max_tokens=4096`,
+concurrency 64 (HPC), the client's **auto** `response_format` mapping (`p1`/`p2`/`p4` →
+`json_object`, `p3`/`p5` → none), 300 s per-call timeout, 3 retries per paper, and
+per-paper checkpointing into the shared `screening.db` (resume semantics below).
+
+**DeepSeek-V4.1-Flash serving notes.** Serve the official native checkpoint — no
+quantization: the mixed BF16+FP8 weights (~763 GB) fit 8× H200-141G (1.13 TB) on
+Kuat2 but not 8× A100-80G (640 GB). The job always passes `--language-model-only`,
+so the repo's vision tower is not loaded — serving is **text-only** (multimodal off),
+which is what screening needs. vLLM fallback order: (1) default flags; (2) if
+`vllm.sif` (vLLM 0.31.0) lacks the new `deepseek_v41` architecture tag, submit with
+`EXTRA_VLLM_ARGS="--model-impl transformers --trust-remote-code"` (vLLM's official
+Transformers modeling backend); (3) if that is insufficient, rebuild the sif.
+Smoke before full: `PAPER_LIMIT=5 PROMPTS="p1"` first, then a p5 check
+(`PAPER_LIMIT=5 PROMPTS="p5"`) — p3/p5 are unconstrained-CoT and the measured
+parse-risk class (nemotron, `docs/failure_findings.md`). Temperature deviation:
+the vendor recommends `temperature=1.0` / `top_p=1.0` / `max_tokens≥256K`; the
+study keeps `temperature=0` per the locked protocol (documented in Decision 19).
+
 ## Running other models
 
 The job is model-agnostic: every model-specific choice is made at `sbatch` time via
@@ -127,14 +163,10 @@ environment variables — no code change, no image rebuild. For each model, run 
 smoke test (Step C, `PAPER_LIMIT=5 PROMPTS="p1"`) first, then the full run
 (Step D): all 5 prompts, the full 4992-paper corpus, a few hours per model.
 
-| Model | sbatch env (run with these) | Notes |
-|---|---|---|
-| gpt-oss-120b | `sbatch screen_model.sbatch` (all defaults) | Proven config: 2× A100, TP=2. Reasoning model: `REASONING_EFFORT` omitted → vLLM uses the model's built-in default (medium) — decision 2026-12-12; `MAX_TOKENS=4096`. The 5 smoke papers (Step C) were evaluated the same way and are reused in the full run (same run key → no re-calls). |
-| Nemotron 3 Super | `MODEL_ID=nemotron-3-super HF_REPO=nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8 REASONING_EFFORT="" sbatch screen_model.sbatch` | **Replaced — excluded from analysis (Decision 18).** Screened 2026-12-13 with 127 omissions on p3/p5 (reasoning-model degeneration under unconstrained CoT — `docs/failure_findings.md`). Runs kept in `results.db` for provenance; do not submit new nemotron runs. |
-| llama4-scout | `MODEL_ID=llama4-scout HF_REPO=meta-llama/Llama-4-Scout-17B-16E-Instruct-FP8 REASONING_EFFORT="" sbatch screen_model.sbatch` | Meta Llama 4 Scout — 109.4B MoE, 17B active (fast), non-reasoning → flag omitted. Use the **FP8** repo (~109 GB; the BF16 repo ~219 GB does not fit 2× A100-80 GB). **Gated repo:** accept the Llama 4 license on Hugging Face, save the token to `hf_token.txt` (`chmod 600`) — see *Gated models* below. First run downloads ~110 GB (allow ~30–60 min). Replacement for nemotron-3-super (Decision 18). |
-| Mistral Small 4 | `MODEL_ID=mistral-small-4 HF_REPO=mistralai/Mistral-Small-4-119B-2603 REASONING_EFFORT="" sbatch screen_model.sbatch` | 119B MoE, FP8 weights, Apache-2.0. Non-reasoning → `REASONING_EFFORT=""` omits the flag. Fast (few active parameters). |
+The per-model serving choices — submit line, TP, serving flags, reasoning
+behavior, and HF token — are in the **Per-model configuration matrix** above.
 
-**`REASONING_EFFORT` and non-reasoning models — code/doc note.** The job sends `--reasoning-effort` only when `REASONING_EFFORT` is non-empty: `cluster/screen_model.sbatch` sets `REASONING_EFFORT="${REASONING_EFFORT:-}"` (empty default) and builds the flag into the client command only when `REASONING_EFFORT`/`MAX_TOKENS` are non-empty (conditional `extra_args`). So `REASONING_EFFORT=""` genuinely omits `reasoning_effort` from the request — which is what the two non-reasoning models in the table above use. No sbatch change needed.
+**`REASONING_EFFORT` and non-reasoning models — code/doc note.** The job sends `--reasoning-effort` only when `REASONING_EFFORT` is non-empty: `cluster/screen_model.sbatch` sets `REASONING_EFFORT="${REASONING_EFFORT:-}"` (empty default) and builds the flag into the client command only when `REASONING_EFFORT`/`MAX_TOKENS` are non-empty (conditional `extra_args`). So `REASONING_EFFORT=""` genuinely omits `reasoning_effort` from the request — which is what the non-reasoning models in the matrix above use. No sbatch change needed.
 
 Any other model works with the same env vars:
 

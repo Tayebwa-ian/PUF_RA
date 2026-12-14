@@ -36,30 +36,40 @@ on 2026-11-30 (see below); a pre-deletion backup is at
 | — | llm | `llama4-scout` / `p3` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
 | — | llm | `llama4-scout` / `p4` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
 | — | llm | `llama4-scout` / `p5` | — | — | — | — | — | — | **not yet run — replacement model (Decision 18)** |
+| — | llm | `deepseek-v4.1-flash` / `p1` | — | — | — | — | — | — | **not yet run — 6th model (Decision 19); FAITH HPC Kuat2 8×H200, TP=8** |
+| — | llm | `deepseek-v4.1-flash` / `p2` | — | — | — | — | — | — | **not yet run — 6th model (Decision 19); FAITH HPC Kuat2 8×H200, TP=8** |
+| — | llm | `deepseek-v4.1-flash` / `p3` | — | — | — | — | — | — | **not yet run — 6th model (Decision 19); FAITH HPC Kuat2 8×H200, TP=8** |
+| — | llm | `deepseek-v4.1-flash` / `p4` | — | — | — | — | — | — | **not yet run — 6th model (Decision 19); FAITH HPC Kuat2 8×H200, TP=8** |
+| — | llm | `deepseek-v4.1-flash` / `p5` | — | — | — | — | — | — | **not yet run — 6th model (Decision 19); FAITH HPC Kuat2 8×H200, TP=8** |
 
 AUC(kept) is the rank-based ROC-AUC over the 50 gold papers with KEPT =
 in-scope ∪ hybrid as the positive class; it is computed over the continuous
 `evals.score`, not the threshold decision, and is reproducible via
 `docs/prewritten_sql_statements.md` (statement #9 tallies, #11 kept-binary P/R).
 
-**Grid status (2026-12-11):** the **2-model FAITH grid — 10 runs, prompts p1–p5 ×
-`gemma4-31b-it` & `qwen38-27b` — is complete** (runs 5–8 and 17–22 above).
-**15 further LLM runs are pending on the FAITH HPC** (TASK-018):
-`gpt-oss-120b`, `nemotron-3-super`, `mistral-small-4` × p1–p5, served by a user
-vLLM via the co-located Apptainer job (`docs/slurm_client.md`, Decision 16).
-`nemotron-3-super`'s 5 runs completed 2026-12-13 with 127 omissions (p3: 6, p5:
-121) and are **excluded from all analysis** (Decision 18, `docs/failure_findings.md`) —
-retained in the DB for provenance; the 5th HPC family is now **llama4-scout**
-(pending). The
-original third grid model (the qwen-family world model) was removed from the study
-on 2026-12-12 (Decision 17 — same Qwen family as `qwen38-27b`; it never had a
-run). The LLM comparison set is therefore **25 configurations = 5 prompts ×
-5 LLMs**;
-full replications 2–3 were **superseded** by Decision 15 (budget-aware stratified
-human-review sampling replaces the run-≥3 replication program), so the grid is not
-extended beyond run 1. After the 15 HPC runs land, `results.db` holds **5 models × 5 prompts =
-25 LLM runs (10 existing + 15 new) + 5 baselines**, and the **5 family-distinct
-raters of Decision 15 are in place** (Qwen, Gemma, OpenAI, NVIDIA, Mistral).
+**Grid status (2026-12-13):** the **2-model FAITH grid — 10 runs, prompts p1–p5 ×
+`gemma4-31b-it` & `qwen38-27b` — is complete** (runs 5–8 and 17–22 above), and
+the first two HPC families have landed: `gpt-oss-120b` and `mistral-small-4`
+× p1–p5 (TASK-018, served by a user vLLM via the co-located Apptainer job,
+`docs/slurm_client.md`, Decision 16) — so **20 LLM runs are complete (4 models ×
+5 prompts)**. `nemotron-3-super`'s 5 runs completed 2026-12-13 with 127
+omissions (p3: 6, p5: 121) and are **excluded from all analysis** (Decision 18,
+`docs/failure_findings.md`) — ingested (24,833 evals) and retained in the DB
+for provenance. The original third grid model (the qwen-family world model) was
+removed from the study on 2026-12-12 (Decision 17 — same Qwen family as
+`qwen38-27b`; it never had a run). The LLM comparison set is therefore **30
+configurations = 5 prompts × 6 LLMs** (Decision 19: the 6th model is
+`deepseek-v4.1-flash`, added 2026-12-13); full replications 2–3 were
+**superseded** by Decision 15 (budget-aware stratified human-review sampling
+replaces the run-≥3 replication program), so the grid is not extended beyond
+run 1. With `llama4-scout` (Decision 18) and `deepseek-v4.1-flash`
+(Decision 19) still pending, **10 LLM runs remain**; after they land,
+`results.db` holds **35 LLM runs in the analysis set (6 models × 5 prompts) +
+5 baselines = 40 runs total** (35 in analysis + the 5 excluded nemotron
+runs). The Decision-15 consensus rater set (open parameter ②) now has
+**6 candidate families** (Qwen, Gemma, OpenAI, Mistral, Meta, DeepSeek); one
+family will be dropped from the 5-rater consensus when human validation starts
+— deferred, documented as open in Decision 19.
 Per-model and per-prompt classification analysis (confusion matrices, cross-model agreement, hard cases, insights): `docs/llm_classification_analysis.md`.
 
 ### `run id` vs `run_index`
