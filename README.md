@@ -121,6 +121,7 @@ PUF_RA/
 - `docs/snowballing.md` — Snowball methodology: harvest → resolve → backfill stages, backward + forward directions, rate-limit resilience, assured retrieval, results
 - `docs/relevance.md` — Relevance engine methodology, threshold derivation, embedding approach
 - `docs/llm_screening.md` — LLM screening setup, 3-class prompts, eval JSONL
+- `docs/llm_consensus.md` — Decision-15 5-rater LLM-consensus labeling, inter-rater agreement & sample-design inputs (per-model/per-prompt consensus results)
 - `docs/evaluation.md` — Evaluation study protocol, metrics, reproducibility, embedding storage architecture
 - `docs/ground_truth_guidelines.md` — Human gold-label contract & format
 - `docs/prompts.md` — Prompt-design rationale & best practices

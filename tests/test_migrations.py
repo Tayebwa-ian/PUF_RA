@@ -272,7 +272,7 @@ def test_migration_7_registered_in_order():
     v7 = [(version, name) for (version, name, _) in MIGRATIONS if version == 7]
     assert v7 == [(7, "add_evals_call_provenance")]
     versions = sorted(version for (version, _, _) in MIGRATIONS)
-    assert versions == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert versions == [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 
 # ---------------------------------------------------------------------------
@@ -331,4 +331,208 @@ def test_legacy_db_migration_creates_topic_embeddings_and_preserves_data():
         "SELECT COUNT(*) FROM schema_migrations WHERE version = 8"
     ).fetchone()[0]
     assert count_v8 == 1
+    conn.close()
+
+
+# ---------------------------------------------------------------------------
+# v9: add_llm_consensus_tables
+# ---------------------------------------------------------------------------
+
+LLM_CONSENSUS_VOTES_COLUMNS = (
+    "id",
+    "paper_id",
+    "prompt_id",
+    "model",
+    "run_id",
+    "vote",
+    "created_at",
+)
+
+LLM_CONSENSUS_COLUMNS = (
+    "id",
+    "paper_id",
+    "prompt_id",
+    "n_in",
+    "n_hybrid",
+    "n_out",
+    "n_total",
+    "k",
+    "consensus_label",
+    "created_at",
+)
+
+
+def _make_consensus_db() -> tuple[sqlite3.Connection, int, int]:
+    """Create a fully-migrated in-memory DB with one paper and one eval run."""
+    conn = sqlite3.connect(":memory:")
+    create_schema(conn)
+    apply_migrations(conn)
+    conn.execute(
+        "INSERT INTO papers (title, authors, year, abstract, publication_title) "
+        "VALUES (?, ?, ?, ?, ?)",
+        ("Paper A", "Smith", 2023, "Abstract A", "Journal A"),
+    )
+    conn.execute(
+        "INSERT INTO eval_runs (method, model, prompt_id) VALUES (?, ?, ?)",
+        ("llm", "test-model", "p1"),
+    )
+    paper_id = conn.execute("SELECT id FROM papers").fetchone()[0]
+    run_id = conn.execute("SELECT id FROM eval_runs").fetchone()[0]
+    conn.commit()
+    return conn, paper_id, run_id
+
+
+def test_fresh_db_has_llm_consensus_tables():
+    conn = sqlite3.connect(":memory:")
+    create_schema(conn)
+    ensure_schema(conn)
+    assert table_exists(conn, "llm_consensus_votes")
+    assert table_exists(conn, "llm_consensus")
+    assert 9 in get_applied_versions(conn)
+    vote_cols = {r[1] for r in conn.execute("PRAGMA table_info(llm_consensus_votes)")}
+    assert set(LLM_CONSENSUS_VOTES_COLUMNS) <= vote_cols
+    consensus_cols = {r[1] for r in conn.execute("PRAGMA table_info(llm_consensus)")}
+    assert set(LLM_CONSENSUS_COLUMNS) <= consensus_cols
+    conn.close()
+
+
+def test_legacy_db_migration_creates_consensus_tables_and_preserves_data():
+    conn = _make_legacy_evals_db()
+    applied = apply_migrations(conn)
+    assert 9 in applied
+    assert table_exists(conn, "llm_consensus_votes")
+    assert table_exists(conn, "llm_consensus")
+    # v9 is purely additive: existing data is untouched.
+    run = conn.execute("SELECT method, model, notes FROM eval_runs").fetchone()
+    assert (run[0], run[1], run[2]) == ("llm", "test-model", "legacy note")
+    count_v9 = conn.execute(
+        "SELECT COUNT(*) FROM schema_migrations WHERE version = 9"
+    ).fetchone()[0]
+    assert count_v9 == 1
+    conn.close()
+
+
+def test_apply_migrations_idempotent_v9():
+    conn = sqlite3.connect(":memory:")
+    create_schema(conn)
+    apply_migrations(conn)
+    vote_cols_after_first = [r[1] for r in conn.execute("PRAGMA table_info(llm_consensus_votes)")]
+    sql_after_first = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE name = 'llm_consensus'"
+    ).fetchone()[0]
+    second = apply_migrations(conn)
+    assert second == []
+    vote_cols = [r[1] for r in conn.execute("PRAGMA table_info(llm_consensus_votes)")]
+    assert vote_cols == vote_cols_after_first
+    assert len(vote_cols) == len(set(vote_cols))
+    consensus_cols = [r[1] for r in conn.execute("PRAGMA table_info(llm_consensus)")]
+    assert len(consensus_cols) == len(set(consensus_cols))
+    assert (
+        conn.execute(
+            "SELECT sql FROM sqlite_master WHERE name = 'llm_consensus'"
+        ).fetchone()[0]
+        == sql_after_first
+    )
+    count_v9 = conn.execute(
+        "SELECT COUNT(*) FROM schema_migrations WHERE version = 9"
+    ).fetchone()[0]
+    assert count_v9 == 1
+    conn.close()
+
+
+def test_llm_consensus_votes_rejects_invalid_vote():
+    conn, paper_id, run_id = _make_consensus_db()
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO llm_consensus_votes (paper_id, prompt_id, model, run_id, vote) "
+            "VALUES (?, 'p1', 'test-model', ?, 'bogus')",
+            (paper_id, run_id),
+        )
+    conn.close()
+
+
+def test_llm_consensus_rejects_invalid_consensus_label():
+    conn, paper_id, _ = _make_consensus_db()
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO llm_consensus "
+            "(paper_id, prompt_id, n_in, n_hybrid, n_out, n_total, k, consensus_label) "
+            "VALUES (?, 'p1', 1, 2, 2, 5, 3, 'bogus')",
+            (paper_id,),
+        )
+    conn.close()
+
+
+def test_llm_consensus_votes_unique_per_paper_prompt_model():
+    conn, paper_id, run_id = _make_consensus_db()
+    conn.execute(
+        "INSERT INTO llm_consensus_votes (paper_id, prompt_id, model, run_id, vote) "
+        "VALUES (?, 'p1', 'model-a', ?, 'in-scope')",
+        (paper_id, run_id),
+    )
+    conn.commit()
+    # Same (paper_id, prompt_id, model) with a different vote must be rejected.
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO llm_consensus_votes (paper_id, prompt_id, model, run_id, vote) "
+            "VALUES (?, 'p1', 'model-a', ?, 'hybrid')",
+            (paper_id, run_id),
+        )
+    conn.close()
+
+
+def test_llm_consensus_unique_per_paper_prompt():
+    conn, paper_id, _ = _make_consensus_db()
+    conn.execute(
+        "INSERT INTO llm_consensus "
+        "(paper_id, prompt_id, n_in, n_hybrid, n_out, n_total, k, consensus_label) "
+        "VALUES (?, 'p1', 3, 1, 1, 5, 4, 'kept')",
+        (paper_id,),
+    )
+    conn.commit()
+    # Same (paper_id, prompt_id) with different counts/label must be rejected.
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO llm_consensus "
+            "(paper_id, prompt_id, n_in, n_hybrid, n_out, n_total, k, consensus_label) "
+            "VALUES (?, 'p1', 1, 1, 3, 5, 2, 'out-of-scope')",
+            (paper_id,),
+        )
+    conn.close()
+
+
+def test_llm_consensus_valid_inserts_incomplete_and_kept():
+    conn, paper_id, run_id = _make_consensus_db()
+    conn.execute(
+        "INSERT INTO llm_consensus_votes (paper_id, prompt_id, model, run_id, vote) "
+        "VALUES (?, 'p1', 'model-a', ?, 'in-scope')",
+        (paper_id, run_id),
+    )
+    # Incomplete: one rater run is missing the paper -> n_total = 4, k NULL.
+    conn.execute(
+        "INSERT INTO llm_consensus "
+        "(paper_id, prompt_id, n_in, n_hybrid, n_out, n_total, k, consensus_label) "
+        "VALUES (?, 'p1', 2, 1, 1, 4, NULL, 'incomplete')",
+        (paper_id,),
+    )
+    # Kept: all 5 votes in, k = n_in + n_hybrid = 3 >= 3 (Decision 15 k-rule).
+    conn.execute(
+        "INSERT INTO llm_consensus "
+        "(paper_id, prompt_id, n_in, n_hybrid, n_out, n_total, k, consensus_label) "
+        "VALUES (?, 'p2', 2, 1, 2, 5, 3, 'kept')",
+        (paper_id,),
+    )
+    conn.commit()
+    rows = conn.execute(
+        "SELECT prompt_id, n_in, n_hybrid, n_out, n_total, k, consensus_label "
+        "FROM llm_consensus WHERE paper_id = ? ORDER BY prompt_id",
+        (paper_id,),
+    ).fetchall()
+    assert rows == [
+        ("p1", 2, 1, 1, 4, None, "incomplete"),
+        ("p2", 2, 1, 2, 5, 3, "kept"),
+    ]
+    assert conn.execute(
+        "SELECT COUNT(*) FROM llm_consensus_votes WHERE paper_id = ?", (paper_id,)
+    ).fetchone()[0] == 1
     conn.close()

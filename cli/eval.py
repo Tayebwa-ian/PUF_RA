@@ -9,6 +9,7 @@ Subcommands:
   baseline      Export a deterministic / embedding baseline as eval JSONL.
   screen        Run LLM screening and write eval JSONL (requires API access).
   judge         Run LLM-as-judge evaluation on an eval run.
+  consensus     Compute the Decision-15 LLM-consensus labels + inter-rater agreement.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import sys
 from pathlib import Path
 
 from src.db import get_connection
+from src import consensus
 from src import eval_store
 from src import llm_judge
 from src.relevance import derive_threshold
@@ -175,7 +177,90 @@ def _build_parser() -> argparse.ArgumentParser:
     judge_p.add_argument("--base-url", required=True, help="OpenAI-compatible base URL for the judge model")
     judge_p.add_argument("--db", default="results.db", help="SQLite database path")
 
+    cons_p = sub.add_parser("consensus", help="Decision-15 LLM consensus + inter-rater agreement")
+    cons_p.add_argument("--prompt-id", required=True, choices=list(consensus.DESIGNATED_PROMPTS),
+                        help="Designated prompt, one of p1-p5 (one prompt per invocation)")
+    cons_p.add_argument("--models", nargs="+", default=list(consensus.CONSENSUS_RATERS),
+                        metavar="MODEL",
+                        help="Rater models (default: the Decision-15 rater panel, src.consensus.CONSENSUS_RATERS)")
+    cons_p.add_argument("--store", action="store_true",
+                        help="Persist votes + resolved rows (idempotent upsert); without this flag nothing is written")
+    cons_p.add_argument("--db", default="results.db", help="SQLite database path")
+
     return parser
+
+
+def _consensus_command(args: argparse.Namespace) -> int:
+    """Decision 15: one prompt per invocation — collect the raw rater
+    votes, resolve the k-rule consensus, print coverage + distribution +
+    agreement statistics, and (with ``--store``) persist both.
+
+    Order: compute -> print -> store. A missing rater run (no matching
+    ``eval_runs`` row) is a one-line stderr error with exit code 2, never
+    a traceback.
+    """
+    try:
+        with get_connection(args.db) as conn:
+            votes, report = consensus.collect_votes(conn, args.models, args.prompt_id)
+            resolved = consensus.resolve_corpus(votes)
+            run_ids = {m: c.run_id for m, c in report.models.items()}
+            kappa = consensus.fleiss_kappa(votes, args.models)
+            alpha = consensus.krippendorff_alpha(votes, args.models)
+            pair_conf = consensus.pairwise_confusion(votes, args.models)
+
+            print(f"consensus: prompt {args.prompt_id} (panel: {', '.join(args.models)})")
+            print()
+            print("COVERAGE (per rater, corpus order of models as given)")
+            for model in args.models:
+                cov = report.models[model]
+                missing = (
+                    f"missing: {', '.join(str(pid) for pid in cov.missing_paper_ids)}"
+                    if cov.missing_paper_ids else "complete"
+                )
+                print(f"  {model}: run {cov.run_id}, {cov.n_rows} eval row(s), {missing}")
+            print(f"  corpus size: {report.n_corpus_papers} paper(s)")
+            print()
+            print("DISTRIBUTION (k-rule: kept <=> k >= 3, out-of-scope <=> k <= 2)")
+            label_counts: dict[str, int] = {}
+            k_tally: dict[int, int] = {}
+            for row in resolved:
+                label_counts[str(row["consensus_label"])] = (
+                    label_counts.get(str(row["consensus_label"]), 0) + 1
+                )
+                if row["k"] is not None:
+                    k_tally[int(row["k"])] = k_tally.get(int(row["k"]), 0) + 1
+            for label in ("kept", "out-of-scope", "incomplete"):
+                print(f"  {label}: {label_counts.get(label, 0)}")
+            for k in range(6):
+                boundary = ""
+                if k == 3:
+                    boundary = "  [kept boundary: k >= 3]"
+                elif k == 2:
+                    boundary = "  [out-of-scope boundary: k <= 2]"
+                print(f"  k={k}: {k_tally.get(k, 0)}{boundary}")
+            print()
+            print(f"STATISTICS (complete papers only: {kappa['n_papers']} paper(s), "
+                  f"{kappa['n_excluded_incomplete']} incomplete excluded)")
+            print(f"  Fleiss' kappa overall: {kappa['kappa_overall']:.4f}")
+            for cls in consensus.ALLOWED_VOTES:
+                print(f"  Fleiss' kappa per class {cls}: "
+                      f"{kappa['kappa_per_class'][cls]:.4f}")
+            print(f"  Krippendorff' alpha: {alpha:.4f}")
+            print()
+            print(f"PAIRWISE (unordered rater pairs, n={pair_conf['n_papers']} complete papers)")
+            for (model_a, model_b), cells in pair_conf["matrix"].items():
+                agreement = pair_conf["agreement"][(model_a, model_b)]
+                print(f"  {model_a} <-> {model_b}: agreement {agreement * 100.0:.2f}%")
+                for (vote_a, vote_b), count in sorted(cells.items()):
+                    print(f"    {model_a}={vote_a} {model_b}={vote_b}: {count}")
+            if args.store:
+                consensus.store_consensus(conn, args.prompt_id, votes, resolved, run_ids)
+                print(f"Stored {sum(len(by_model) for by_model in votes.values())} "
+                      f"vote row(s) + {len(resolved)} consensus row(s) for prompt {args.prompt_id}.")
+    except ValueError as exc:
+        print(f"consensus: {exc}", file=sys.stderr)
+        return 2
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -285,6 +370,9 @@ def main(argv: list[str] | None = None) -> int:
                 args.api_key, args.base_url
             )
         print(f"Judge evaluations completed: {n} records inserted.")
+
+    elif args.command == "consensus":
+        return _consensus_command(args)
 
     return 0
 

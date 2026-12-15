@@ -54,7 +54,7 @@ def _migration_1_add_papers_notes_column(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE papers ADD COLUMN notes TEXT;")
 ```
 
-## Migration history (v1-v8)
+## Migration history (v1-v9)
 
 | Version | Name | Adds |
 |---|---|---|
@@ -66,6 +66,7 @@ def _migration_1_add_papers_notes_column(conn: sqlite3.Connection) -> None:
 | 6 | `add_paper_embeddings` | `paper_embeddings` table |
 | 7 | `add_evals_call_provenance` | `evals` per-call LLM provenance columns, `eval_runs.base_url`, `eval_runs.models_snapshot` |
 | 8 | `add_topic_embeddings` | `topic_embeddings` table (cached topic vector for the embedding baseline) |
+| 9 | `add_llm_consensus_tables` | `llm_consensus_votes`, `llm_consensus` tables (Decision 15 LLM-consensus labeling) |
 
 ## Migrating from v1 to v2 Schema (Legacy Migration)
 

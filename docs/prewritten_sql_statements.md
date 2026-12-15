@@ -596,3 +596,122 @@ ORDER BY s.model, s.n_matching_prompts DESC;
 ```
 
 **Expected Output**: 6 rows (model, n_matching_prompts, n_papers, n_at_5, fraction_at_5_of_5); n_papers and n_at_5 repeat the model's totals on each of its rows. gemma4-31b-it: 5/5 = 4974 papers, 4/5 = 13, 3/5 = 5; fraction at 5/5 = 4974/4992 = 0.9964. qwen38-27b: 5/5 = 4981, 4/5 = 6, 3/5 = 5; fraction at 5/5 = 4981/4992 = 0.9978. No paper has only 2/5 or 1/5 prompts matching its own majority (impossible with 5 runs and a unique majority). 27 papers are non-unanimous for at least one model; the 19 papers whose majority labels disagree between the models (#19) include 7 that are unanimous (5/5) for both models and 12 that are non-unanimous for at least one.
+
+## 27. Consensus Distribution + k-Tally Per Prompt
+
+**Purpose**: Decision-15 consensus class counts and the full k-tally (k=0..5, where k = in-scope + hybrid votes) per designated prompt, over the `llm_consensus` table.
+
+```sql
+SELECT prompt_id,
+       SUM(consensus_label='kept') AS kept,
+       SUM(consensus_label='out-of-scope') AS out_of_scope,
+       SUM(consensus_label='incomplete') AS incomplete,
+       SUM(k=0) AS k0, SUM(k=1) AS k1, SUM(k=2) AS k2,
+       SUM(k=3) AS k3, SUM(k=4) AS k4, SUM(k=5) AS k5
+FROM llm_consensus
+GROUP BY prompt_id
+ORDER BY prompt_id;
+```
+
+**Expected Output**: 5 rows (prompt_id, kept, out_of_scope, incomplete, k0, k1, k2, k3, k4, k5): p1 = 51, 4941, 0, 4808, 116, 17, 6, 7, 38; p2 = 51, 4941, 0, 4798, 122, 21, 4, 9, 38; p3 = 54, 4937, 1, 4869, 53, 15, 7, 1, 46; p4 = 49, 4943, 0, 4799, 132, 12, 4, 12, 33; p5 = 49, 4943, 0, 4864, 67, 12, 3, 8, 38. The single `incomplete` row is paper 4973 at p3 (llama-4-scout vote missing).
+
+## 28. Per-Model Kept-Vote Counts Per Prompt
+
+**Purpose**: Each rater's raw-vote counts per prompt over `llm_consensus_votes` — in-scope (`n_in`), hybrid (`n_hybrid`), kept = in-scope + hybrid (`n_kept`), and total votes. Basis for the per-model kept-rate (report §1, `docs/llm_consensus.md` §6).
+
+```sql
+SELECT prompt_id, model,
+       SUM(vote='in-scope') AS n_in,
+       SUM(vote='hybrid') AS n_hybrid,
+       SUM(vote IN ('in-scope','hybrid')) AS n_kept,
+       COUNT(*) AS n_votes
+FROM llm_consensus_votes
+GROUP BY prompt_id, model
+ORDER BY prompt_id, model;
+```
+
+**Expected Output**: 25 rows (prompt_id, model, n_in, n_hybrid, n_kept, n_votes); models in alphabetical order (gemma4-31b-it, gpt-oss-120b, llama-4-scout, mistral-small-4, qwen38-27b). n_votes is 4992 everywhere except llama-4-scout at p3 = 4991 (missing paper 4973). Per-prompt kept counts — p1: gemma 40/21/61, gpt-oss 30/20/50, llama 145/25/170, mistral 37/22/59, qwen 28/18/46; p2: gemma 44/22/66, gpt-oss 33/20/53, llama 145/30/175, mistral 41/20/61, qwen 28/19/47; p3: gemma 39/23/62, gpt-oss 29/20/49, llama 67/33/100, mistral 55/26/81, qwen 29/17/46; p4: gemma 44/21/65, gpt-oss 29/19/48, llama 155/25/180, mistral 31/13/44, qwen 27/17/44; p5: gemma 37/22/59, gpt-oss 29/19/48, llama 92/23/115, mistral 38/16/54, qwen 27/19/46 (each n_in/n_hybrid/n_kept).
+
+## 29. Pairwise Kept-vs-Out Discordant 2x2 (McNemar Input)
+
+**Purpose**: Discordant kept-vs-out counts between **two rater models** on **one prompt** — the 2x2 input to the exact McNemar test. Parameterize by swapping `a.model` / `b.model` and `a.prompt_id`; the example below is `qwen38-27b` vs `gemma4-31b-it` on p1. n10 = a kept & b out-of-scope; n01 = a out-of-scope & b kept; concordant = same 3-class vote.
+
+```sql
+SELECT SUM(a.vote IN ('in-scope','hybrid') AND b.vote='out-of-scope') AS n10,
+       SUM(a.vote='out-of-scope' AND b.vote IN ('in-scope','hybrid')) AS n01,
+       SUM(a.vote=b.vote) AS concordant,
+       COUNT(*) AS n_papers
+FROM llm_consensus_votes a
+JOIN llm_consensus_votes b
+  ON b.paper_id=a.paper_id AND b.prompt_id=a.prompt_id
+ AND b.model='gemma4-31b-it'
+WHERE a.model='qwen38-27b' AND a.prompt_id='p1';
+```
+
+**Expected Output**: 1 row (n10, n01, concordant, n_papers) = 0, 15, 4975, 4992 (qwen38-27b vs gemma4-31b-it on p1: qwen keeps nothing gemma drops, and 15 papers where qwen drops but gemma keeps — the exact McNemar input for that pair, report §3).
+
+## 30. Designated-Prompt (p1) Consensus vs Human Gold
+
+**Purpose**: The 2x3 crosstab of the p1 consensus label against the human gold class over the 50 `ground_truth_consensus` papers — basis for the binary κ, recall, and precision (report §6, `docs/llm_consensus.md` §10).
+
+```sql
+SELECT c.consensus_label AS p1_consensus,
+       g.consensus_label AS gold,
+       COUNT(*) AS n
+FROM llm_consensus c
+JOIN ground_truth_consensus g ON g.paper_id=c.paper_id
+WHERE c.prompt_id='p1'
+GROUP BY c.consensus_label, g.consensus_label
+ORDER BY c.consensus_label, g.consensus_label;
+```
+
+**Expected Output**: 6 rows (p1_consensus, gold, n): kept/in-scope 15, kept/hybrid 11, kept/out-of-scope 1, out-of-scope/in-scope 1, out-of-scope/hybrid 4, out-of-scope/out-of-scope 18. (Kept row total 27; out-of-scope row total 23; column totals 16/15/19; no incomplete row on the gold papers.)
+
+## 31. Stable-Kept Across All 5 Prompts + Flip Papers
+
+**Purpose**: (a) Papers kept under all 5 prompts (stable-kept); (b) papers whose consensus label flips — kept under 1-4 prompts (and out-of-scope under the rest). Both over `llm_consensus` grouped by paper (report §5, `docs/llm_consensus.md` §9).
+
+```sql
+-- (a) stable-kept: kept under all 5 prompts
+SELECT paper_id FROM llm_consensus
+GROUP BY paper_id
+HAVING SUM(consensus_label='kept')=5
+ORDER BY paper_id;
+
+-- (b) flip papers: kept under 1-4 prompts
+SELECT paper_id FROM llm_consensus
+GROUP BY paper_id
+HAVING SUM(consensus_label='kept') BETWEEN 1 AND 4
+ORDER BY paper_id;
+```
+
+**Expected Output**: (a) 49 rows (stable-kept): 442, 454, 623, 691, 695, 779, 823, 839, 884, 1004, 1010, 1016, 1019, 1040, 1043, 1052, 1079, 1091, 1092, 1095, 1106, 1122, 1123, 1126, 1129, 1135, 1139, 1165, 1167, 1186, 1217, 1223, 1285, 1336, 1410, 1412, 1425, 1676, 1707, 1709, 1741, 1767, 1783, 1874, 1959, 1979, 2154, 2156, 2311. (b) exactly 6 rows (flip papers): 172, 1073, 1155, 1333, 1663, 2021.
+
+## 32. Boundary Papers at the Designated Prompt (k in 2,3)
+
+**Purpose**: The k-boundary papers at the designated prompt p1 — k=3 (kept-stratum oversample targets) and k=2 (out-stratum priority), the human-review allocation targets of Decision 15 items 6-7. k-order DESC so k=3 kept rows precede the k=2 out-of-scope rows (report §8, `docs/llm_consensus.md` §11-12).
+
+```sql
+SELECT paper_id, k, consensus_label
+FROM llm_consensus
+WHERE prompt_id='p1' AND k IN (2,3)
+ORDER BY k DESC, paper_id;
+```
+
+**Expected Output**: 23 rows (paper_id, k, consensus_label) — 6 kept rows at k=3: 1123, 1155, 1336, 1663, 1767, 1959; then 17 out-of-scope rows at k=2: 23, 172, 834, 1041, 1073, 1177, 1253, 1333, 1658, 1735, 1780, 1911, 1942, 2021, 2064, 2104, 2153.
+
+## 33. Collective Blind Spot — Gold-Kept Papers the p1 Consensus Calls Out-of-Scope
+
+**Purpose**: The gold in-scope/hybrid (gold-kept) papers that the p1 consensus labels out-of-scope — the Decision-15 recall-failure / collective blind-spot list the stratified human review must target (report §6c, `docs/llm_consensus.md` §10).
+
+```sql
+SELECT c.paper_id, p.title, c.k, g.consensus_label AS gold_label
+FROM llm_consensus c
+JOIN ground_truth_consensus g ON g.paper_id=c.paper_id
+JOIN papers p ON p.id=c.paper_id
+WHERE c.prompt_id='p1' AND c.consensus_label='out-of-scope'
+  AND g.consensus_label IN ('in-scope','hybrid')
+ORDER BY c.paper_id;
+```
+
+**Expected Output**: 5 rows (paper_id, title, k, gold_label): 89 / "Re4PUF: A Reliable, Reconfigurable ReRAM-based PUF Resilient to DNN and Side Channel Attacks" / 0 / hybrid; 1044 / "Energy-{Efficient} and {Attacks} {Resilient} {PUF} {Design} {Exploiting} {VGSOT}-{MTJ}" / 0 / hybrid; 1053 / "Using {Unstable} {SRAM} {Bits} for {Physical} {Unclonable} {Function} {Applications} on {Off}-{The}-{Shelf} {SRAM}" / 1 / in-scope; 1117 / "A {Reconfigurable} {Arbiter} {MPUF} {With} {High} {Resistance} {Against} {Machine} {Learning} {Attack}" / 0 / hybrid; 1659 / "A {Novel} {PUF} {Architecture} {Against} {Non}-{Invasive} {Attacks}" / 0 / hybrid. (Paper 1053 is the only one with k>0; the other four are k=0 unanimous misses.)

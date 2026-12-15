@@ -574,6 +574,11 @@ written):**
 - ④ **Reviewer count per paper** — ≥2 assumed.
 - ⑤ **Random "confident-out" validation slice** — recommended (yes), size TBD.
 
+**Addendum (2026-12-14): open parameters closed.**
+
+- **① Designated consensus prompt — CLOSED.** **p1** is the recommended designated prompt. The consensus was computed for **all 5 prompts (p1–p5)** for comparison per user direction 2026-12-14. Reasons: (a) p1 is the **only fully complete 5/5 rater panel** — the sole grid gap is `llama-4-scout` at p3 (paper 4973, 3-retry budget exhausted, correctly left incomplete by the k-rule); (b) kept prevalence **51** is mid-range and prompt-stable (49–54, ~1.0% of the corpus), so the designated-prompt choice does not materially move the stratified-sampling population; (c) Fleiss' overall κ **0.5744** is within the 0.5402–0.7092 range across prompts; (d) p1 is the **zero-shot baseline variant**, making p2–p5 a clean sensitivity analysis. Full results: `docs/llm_consensus.md`.
+- **② Final 5-model rater set — CLOSED.** The panel is confirmed as the **5 family-distinct raters** `qwen38-27b`, `gemma4-31b-it`, `gpt-oss-120b`, `mistral-small-4`, `llama-4-scout` (nemotron-3-super excluded per Decision 18). `llama-4-scout`'s leniency-outlier status (kept-rate **2.96%** vs panel mean **1.47%**; all 4 of its pairwise kept-vs-out contrasts significant after Holm) is documented in `docs/llm_consensus.md` as a **rater-level finding, not a ground for exclusion**. `deepseek-v4.1-flash` remains the 6th candidate pending its full run + ingest, at which point the 5-vs-6 rater question is revisited (no family-drop rule change now).
+
 ## Decision 16: Model-agnostic screening client + co-located HPC vLLM job for non-grid models (TASK-018)
 
 **Context:** The locked 15-configuration grid (5 prompts x 3 LLMs) and the

@@ -62,6 +62,8 @@
 └─────────────────────────────────────────────────────────────┘
 ```
 
+> **Consensus tables (migration v9, Decision 15):** `papers` 1─N `llm_consensus_votes` (raw per-rater votes; `run_id` → `eval_runs` is provenance) and `papers` 1─N `llm_consensus` (one resolved label per paper × designated prompt).
+
 ## Table Reference
 
 ### `sources`
@@ -287,6 +289,35 @@ Added (with `reference_lists`) by migration **v2**.
 
 **Composite UNIQUE constraint:** `(topic_id, model_name)` — one cached topic vector per topic/model. Added by migration **v8**. The embedding baseline encodes its study-topic sentence once and caches it here (JSON vector as TEXT, mirroring `paper_embeddings`); `src.embeddings.get_or_compute_topic_embedding` serves it without an API call on a hit whose `topic_text` matches (a text mismatch recomputes and updates in place, a miss computes and inserts), so threshold derivation and baseline exports run fully offline.
 
+### `llm_consensus_votes`
+| Column | Type | Constraints | Description |
+|---|---|---|---|
+| id | INTEGER | PK, AUTOINCREMENT | Primary key |
+| paper_id | INTEGER | NOT NULL, FK → papers(id) ON DELETE CASCADE | Paper reference |
+| prompt_id | TEXT | NOT NULL, CHECK in ('p1','p2','p3','p4','p5') | Designated screening prompt the vote belongs to |
+| model | TEXT | NOT NULL | Rater model id (5 family-distinct models vote per paper) |
+| run_id | INTEGER | NOT NULL, FK → eval_runs(id) | Screening run the vote came from (provenance) |
+| vote | TEXT | NOT NULL, CHECK in ('in-scope','out-of-scope','hybrid') | The rater's raw decision for the paper |
+| created_at | TEXT | NOT NULL, DEFAULT current_timestamp | Timestamp |
+
+**Composite UNIQUE constraint:** `(paper_id, prompt_id, model)` — one vote per rater model per paper per prompt. Added by migration **v9** — Decision 15 LLM-consensus labeling. Inter-rater agreement statistics are computed on these raw votes, never on the resolved labels.
+
+### `llm_consensus`
+| Column | Type | Constraints | Description |
+|---|---|---|---|
+| id | INTEGER | PK, AUTOINCREMENT | Primary key |
+| paper_id | INTEGER | NOT NULL, FK → papers(id) ON DELETE CASCADE | Paper reference |
+| prompt_id | TEXT | NOT NULL, CHECK in ('p1','p2','p3','p4','p5') | Designated prompt the consensus was computed under |
+| n_in | INTEGER | NOT NULL, CHECK between 0 and 5 | Count of 'in-scope' votes |
+| n_hybrid | INTEGER | NOT NULL, CHECK between 0 and 5 | Count of 'hybrid' votes |
+| n_out | INTEGER | NOT NULL, CHECK between 0 and 5 | Count of 'out-of-scope' votes |
+| n_total | INTEGER | NOT NULL, CHECK between 0 and 5 | n_in + n_hybrid + n_out |
+| k | INTEGER | NULLABLE, CHECK (k IS NULL OR k BETWEEN 0 AND 5) | k = n_in + n_hybrid; defined only when n_total = 5, NULL for incomplete rows |
+| consensus_label | TEXT | NOT NULL, CHECK in ('kept','out-of-scope','incomplete') | Resolved stratum under the Decision 15 k-rule |
+| created_at | TEXT | NOT NULL, DEFAULT current_timestamp | Timestamp |
+
+**Composite UNIQUE constraint:** `(paper_id, prompt_id)` — one resolved label per paper per designated prompt (all 5 prompts are stored for sensitivity comparison). Added by migration **v9** — Decision 15 LLM-consensus labeling. Semantics: `kept` ⇔ n_total = 5 AND k ≥ 3; `out-of-scope` ⇔ n_total = 5 AND k ≤ 2 (Decision 15 k-rule, 5 raters); `incomplete` ⇔ n_total < 5 (a rater run is missing the paper — the k-rule is defined for 5 votes only, so the row is never silently resolved and k is NULL).
+
 ### Migration history (`schema_migrations`)
 | Version | Name | Adds |
 |---|---|---|
@@ -298,6 +329,7 @@ Added (with `reference_lists`) by migration **v2**.
 | 6 | `add_paper_embeddings` | `paper_embeddings` table |
 | 7 | `add_evals_call_provenance` | `evals` per-call LLM provenance columns, `eval_runs.base_url`, `eval_runs.models_snapshot` |
 | 8 | `add_topic_embeddings` | `topic_embeddings` table |
+| 9 | `add_llm_consensus_tables` | `llm_consensus_votes`, `llm_consensus` (Decision 15 LLM-consensus labeling) |
 
 ## Index Recommendations
 

@@ -744,3 +744,73 @@ def _migration_8_add_topic_embeddings(conn: sqlite3.Connection) -> None:
     an already-migrated database is a no-op.
     """
     conn.execute(CREATE_TOPIC_EMBEDDINGS)
+
+CREATE_LLM_CONSENSUS_VOTES = """
+CREATE TABLE IF NOT EXISTS llm_consensus_votes (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    paper_id INTEGER NOT NULL,
+    prompt_id TEXT NOT NULL
+        CHECK (prompt_id IN ('p1', 'p2', 'p3', 'p4', 'p5')),
+    model TEXT NOT NULL,
+    run_id INTEGER NOT NULL,
+    vote TEXT NOT NULL
+        CHECK (vote IN ('in-scope', 'out-of-scope', 'hybrid')),
+    created_at TEXT NOT NULL DEFAULT current_timestamp,
+    UNIQUE (paper_id, prompt_id, model),
+    FOREIGN KEY (paper_id) REFERENCES papers(id) ON DELETE CASCADE,
+    FOREIGN KEY (run_id) REFERENCES eval_runs(id)
+);
+"""
+
+CREATE_LLM_CONSENSUS = """
+CREATE TABLE IF NOT EXISTS llm_consensus (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    paper_id INTEGER NOT NULL,
+    prompt_id TEXT NOT NULL
+        CHECK (prompt_id IN ('p1', 'p2', 'p3', 'p4', 'p5')),
+    n_in INTEGER NOT NULL CHECK (n_in BETWEEN 0 AND 5),
+    n_hybrid INTEGER NOT NULL CHECK (n_hybrid BETWEEN 0 AND 5),
+    n_out INTEGER NOT NULL CHECK (n_out BETWEEN 0 AND 5),
+    n_total INTEGER NOT NULL CHECK (n_total BETWEEN 0 AND 5),
+    k INTEGER CHECK (k IS NULL OR k BETWEEN 0 AND 5),
+    consensus_label TEXT NOT NULL
+        CHECK (consensus_label IN ('kept', 'out-of-scope', 'incomplete')),
+    created_at TEXT NOT NULL DEFAULT current_timestamp,
+    UNIQUE (paper_id, prompt_id),
+    FOREIGN KEY (paper_id) REFERENCES papers(id) ON DELETE CASCADE
+);
+"""
+
+# Add to SCHEMA_STATEMENTS
+SCHEMA_STATEMENTS.append(CREATE_LLM_CONSENSUS_VOTES)
+SCHEMA_STATEMENTS.append(CREATE_LLM_CONSENSUS)
+
+
+@register_migration(9, "add_llm_consensus_tables")
+def _migration_9_add_llm_consensus_tables(conn: sqlite3.Connection) -> None:
+    """Create the Decision-15 LLM-consensus tables (schema v9).
+
+    ``llm_consensus_votes`` stores the raw per-rater votes: 5 family-distinct
+    models vote per paper, and agreement statistics are computed on these raw
+    votes, never on the resolved labels. ``run_id`` is provenance — which
+    screening run the vote came from.
+
+    ``llm_consensus`` stores the resolved consensus label per paper x
+    designated prompt under the Decision 15 k-rule (k = n_in + n_hybrid,
+    defined for 5 raters):
+
+    - ``kept``         <=> n_total = 5 and k >= 3
+    - ``out-of-scope`` <=> n_total = 5 and k <= 2
+    - ``incomplete``   <=> n_total < 5 (a rater run is missing the paper; the
+                           k-rule is defined for 5 votes only, so the row is
+                           never silently resolved and k is NULL)
+
+    ``prompt_id`` is part of both unique keys because the consensus is computed
+    per designated prompt; all 5 prompts are stored for sensitivity comparison.
+
+    Idempotent: uses CREATE TABLE IF NOT EXISTS so re-applying migrations over
+    an already-migrated database (or a fresh schema that already lists the
+    tables in SCHEMA_STATEMENTS) is a no-op.
+    """
+    conn.execute(CREATE_LLM_CONSENSUS_VOTES)
+    conn.execute(CREATE_LLM_CONSENSUS)

@@ -199,3 +199,5 @@ papers from the kept side to the out-of-scope side changes it; the
 decision-level kept-recall/precision above are the threshold-relevant results.
 These per-run P/R/F1 are reproducible from the DB via
 `docs/prewritten_sql_statements.md` statement #11 (per-run kept-binary 2×2).
+
+2026-12-14: Decision-15 LLM-consensus computed + persisted for all 5 prompts (124,799 votes / 24,960 consensus rows; 1 incomplete: paper 4973 p3) — docs/llm_consensus.md.
