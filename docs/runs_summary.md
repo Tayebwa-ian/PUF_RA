@@ -201,3 +201,5 @@ These per-run P/R/F1 are reproducible from the DB via
 `docs/prewritten_sql_statements.md` statement #11 (per-run kept-binary 2×2).
 
 2026-12-14: Decision-15 LLM-consensus computed + persisted for all 5 prompts (124,799 votes / 24,960 consensus rows; 1 incomplete: paper 4973 p3) — docs/llm_consensus.md.
+
+2026-12-16: RQ0 stratified human-review sample drawn (TASK-035, Decision 20/21) — pools post-gold K=24 / B=17 / O=4901, sample size 172 (24 kept + 17 boundary_k2 + 131 out_of_scope, SRS of O, seed 42); 50 gold excluded (frozen to baseline tuning); artifacts `data/analysis/review_sample.json` + `data/analysis/review_sample_blinded.csv`, canonical rows in `review_sample` (schema v10); pre-registered protocol: `docs/review_sample_protocol.md`.

@@ -781,3 +781,98 @@ native release is used (no quantized artifact).
   candidate families** (Qwen, Gemma, OpenAI, Mistral, Meta, DeepSeek); one
   family will be dropped from the 5-rater consensus when human validation
   starts. That choice is **deferred** (documented as open), not decided here.
+
+## Decision 20: RQ0 stratified human-review reference sample — design locked (2026-12-15)
+
+**Context:** RQ0 ("How does LLM-based title/abstract screening error compare
+to human expert screening error?") is the thesis justification for LLM use in
+SoK screening. It needs a reference standard (human-adjudicated labels)
+independent of the 50-paper gold, sized so the prevalence-weighted population
+error rate is estimable at the precision needed to speak to the Wang 2020
+human-error benchmark (10.76%, 95% CI 7.43–14.09%).
+
+**Decision (user-approved 2026-12-15, locked before any human screens):**
+
+1. **Strata** are defined by the p1 ensemble k-value (`llm_consensus`,
+   `prompt_id='p1'`, the designated consensus prompt): **K** = kept (k ≥ 3),
+   **B** = boundary (k = 2), **O** = confident-out (k ≤ 1). Corpus-wide p1
+   k-tally: kept 51, k = 2: 17, k ≤ 1: 4,924 (k = 0: 4,808, k = 1: 116),
+   complete rows 4,992.
+2. **Full sampling of K and B** (sampling fraction 1.0): borderline papers
+   carry the consequential in/out decisions, so their stratum error rates are
+   exact and the population CI is dominated by O alone.
+3. **O stratum: SRS of n_O = 131** via a **SEEDED PERMUTATION (seed 42)** of
+   the sorted O pool (first 131 taken) — nestable: a later up-tier extends the
+   same permutation, never a re-draw. Sample size from
+   `n_O = [H²/(z²·W_O²·p(1−p)) + 1/N_O]^(−1)` with H = 0.05 (target 95%
+   half-width on the prevalence-weighted population rate), z = 1.96,
+   W_O = 4,924/4,992, p = 0.10 (midpoint of Wang's 10.76% and the ensemble's
+   12% = 6/50 on the tuning sample), N_O = 4,924 → 130.98 → 131.
+4. **Post-gold-exclusion pools (the actual draw):** K = 24, B = 17, O = 4,901
+   (total 4,942); **sample size 172 = 24 kept + 17 boundary_k2 + 131
+   out_of_scope**, drawn 2026-12-16 (seed 42).
+5. **Blinding:** the reviewer instrument (`review_sample_blinded.csv`)
+   contains ONLY `row_index,title,abstract` — row indices S001–S172 in a
+   seeded-shuffled order (same seed-42 stream), no paper_id/model/label/k/
+   stratum; no full-text lookup during the initial pass (mirrors Wang's
+   abstract screening and the LLM's title+abstract input). The key
+   (index → paper_id, stratum, k, the 5 raters' p1 votes, ensemble label)
+   lives in `review_sample.json`, held by the analyst only.
+6. **Dual independent screening by exactly 2 expert reviewers** (rater team
+   fixed at 2; no third reviewer is available). Disagreements (the two
+   independent 3-class labels differ) are resolved by **consensus discussion
+   between the two raters**, recorded as a separate resolution step (the
+   resolution outcome + a short note of the resolution path, stored separately
+   from the independent labels); if consensus is still unattainable the paper
+   is labeled `disagree`, excluded from the RQ0 error analysis, and reported
+   (count + row list). This is the consensus branch of Wang's own protocol,
+   which allowed "consensus or arbitration by a third reviewer"; with a fixed
+   2-rater team the consensus branch is the applicable one, and Cohen's κ is
+   computed on the independent pre-resolution labels (not the resolved ones) so
+   the agreement estimate is not inflated. Labels: the 3-class contract of
+   `docs/ground_truth_guidelines.md` (comparable to the gold), binary collapse
+   in-scope+hybrid = kept for error rates.
+7. **Pre-registered interpretation criterion (locked):** the claim "the LLM
+   ensemble (p1, k-rule k ≥ 3) screens at least as reliably as a single human
+   expert on this corpus" HOLDS iff the ensemble's prevalence-weighted error
+   rate is within the 95% CI range spanned by the two human reviewers'
+   weighted error rates, or at or below the worse human reviewer's point
+   estimate; otherwise the LLM's defensible role is triage assistance rather
+   than substitution.
+
+**Consequences:**
+- `scripts/draw_review_sample.py` (new) draws the sample with hard-fail
+  invariants (gold integrity 50 = 16/15/19/0 disagree, p1 completeness
+  4,992 + locked k-tally, gold ⊂ p1 corpus, pool arithmetic, disjointness);
+  committed artifacts `data/analysis/review_sample.json` +
+  `data/analysis/review_sample_blinded.csv`; schema v10 table `review_sample`
+  holds the canonical rows.
+- Pre-registered protocol: `docs/review_sample_protocol.md` (the contract —
+  no post-hoc revision).
+- Step 3 (planned): `puf eval review-ingest` ingests the reviewers' labels
+  into `review_sample_labels` / `review_sample_consensus`.
+
+## Decision 21: Gold policy — the 50-paper gold is frozen to baseline threshold tuning (2026-12-15)
+
+**Context:** The 50-paper gold (`ground_truth_consensus`) had been used both
+for deterministic baseline threshold tuning AND as the LLM validation set
+(2026-12-14 consensus cross-check, `docs/llm_consensus.md` §6). RQ0 now
+requires a reference standard independent of the gold, and the gold was
+labeled by the same experts who will screen the review sample.
+
+**Decision (user direction 2026-12-15, locked):**
+
+1. The 50-paper gold is **FROZEN to baseline threshold tuning only**.
+2. It is **excluded from the review-sample pool** (K/B/O pools = corpus
+   stratum − gold in that stratum) and **must not be used for any LLM
+   validation**.
+3. The RQ0 review sample (Decision 20) is the **reference standard for RQ0
+   and the error terms for RQ1–RQ3**. This **supersedes** the 2026-12-14 gold
+   cross-check usage, which remains in the historical record
+   (`docs/llm_consensus.md` §6) but is not a validation result for the paper.
+
+**Consequences:**
+- Any future analysis that measures LLM error against human labels uses the
+  `review_sample_consensus` resolved labels, never `ground_truth_consensus`.
+- Baseline thresholds (keyword 0.15 / bm25 0.21 / hybrid 0.19 / embedding
+  0.12) remain gold-derived and unchanged — tuning usage is unaffected.

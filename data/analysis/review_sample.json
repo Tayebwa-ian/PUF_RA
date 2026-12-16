@@ -1,0 +1,2441 @@
+{
+  "generated_by": "scripts/draw_review_sample.py",
+  "prompt_id": "p1",
+  "seed": 42,
+  "n_o": 131,
+  "tier_target_halfwidth": 0.05,
+  "planning_error_rate": 0.1,
+  "z": 1.96,
+  "corpus_strata": {
+    "kept": 51,
+    "k2": 17,
+    "k_le1": 4924,
+    "k0": 4808,
+    "k1": 116,
+    "complete": 4992
+  },
+  "gold_excluded": 50,
+  "pools": {
+    "K": 24,
+    "B": 17,
+    "O": 4901
+  },
+  "sample_size": 172,
+  "gold_class_counts": {
+    "in-scope": 16,
+    "hybrid": 15,
+    "out-of-scope": 19,
+    "disagree": 0
+  },
+  "drawn_at": "2026-12-16T00:48:54Z",
+  "entries": [
+    {
+      "index": "S001",
+      "paper_id": 2555,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S002",
+      "paper_id": 3284,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S003",
+      "paper_id": 1052,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S004",
+      "paper_id": 1246,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S005",
+      "paper_id": 1514,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S006",
+      "paper_id": 2311,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S007",
+      "paper_id": 2922,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S008",
+      "paper_id": 455,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S009",
+      "paper_id": 1041,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S010",
+      "paper_id": 1223,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S011",
+      "paper_id": 1783,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "hybrid",
+        "gemma4-31b-it": "hybrid",
+        "gpt-oss-120b": "hybrid",
+        "mistral-small-4": "hybrid",
+        "llama-4-scout": "hybrid"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S012",
+      "paper_id": 3036,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S013",
+      "paper_id": 3687,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S014",
+      "paper_id": 4975,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S015",
+      "paper_id": 4115,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S016",
+      "paper_id": 1155,
+      "stratum": "kept",
+      "k": 3,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S017",
+      "paper_id": 168,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S018",
+      "paper_id": 834,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "hybrid",
+        "llama-4-scout": "hybrid"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S019",
+      "paper_id": 3262,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S020",
+      "paper_id": 1186,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S021",
+      "paper_id": 3089,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S022",
+      "paper_id": 1106,
+      "stratum": "kept",
+      "k": 4,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S023",
+      "paper_id": 1822,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S024",
+      "paper_id": 738,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S025",
+      "paper_id": 1741,
+      "stratum": "kept",
+      "k": 4,
+      "votes": {
+        "qwen38-27b": "hybrid",
+        "gemma4-31b-it": "hybrid",
+        "gpt-oss-120b": "hybrid",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "hybrid"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S026",
+      "paper_id": 995,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S027",
+      "paper_id": 822,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S028",
+      "paper_id": 3646,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S029",
+      "paper_id": 3463,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S030",
+      "paper_id": 1707,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S031",
+      "paper_id": 1646,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S032",
+      "paper_id": 4985,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S033",
+      "paper_id": 3385,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S034",
+      "paper_id": 1658,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "hybrid",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S035",
+      "paper_id": 1120,
+      "stratum": "out_of_scope",
+      "k": 1,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S036",
+      "paper_id": 1184,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S037",
+      "paper_id": 3505,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S038",
+      "paper_id": 1529,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S039",
+      "paper_id": 2153,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S040",
+      "paper_id": 1191,
+      "stratum": "out_of_scope",
+      "k": 1,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S041",
+      "paper_id": 397,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S042",
+      "paper_id": 3046,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S043",
+      "paper_id": 2156,
+      "stratum": "kept",
+      "k": 4,
+      "votes": {
+        "qwen38-27b": "hybrid",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "hybrid",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "hybrid"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S044",
+      "paper_id": 120,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S045",
+      "paper_id": 1879,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S046",
+      "paper_id": 3961,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S047",
+      "paper_id": 4865,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S048",
+      "paper_id": 3777,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S049",
+      "paper_id": 2569,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S050",
+      "paper_id": 753,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S051",
+      "paper_id": 3521,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S052",
+      "paper_id": 2472,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S053",
+      "paper_id": 2104,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "hybrid",
+        "gpt-oss-120b": "hybrid",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S054",
+      "paper_id": 4931,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S055",
+      "paper_id": 1290,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S056",
+      "paper_id": 4659,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S057",
+      "paper_id": 779,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "hybrid",
+        "gemma4-31b-it": "hybrid",
+        "gpt-oss-120b": "hybrid",
+        "mistral-small-4": "hybrid",
+        "llama-4-scout": "hybrid"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S058",
+      "paper_id": 1717,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S059",
+      "paper_id": 1217,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S060",
+      "paper_id": 1336,
+      "stratum": "kept",
+      "k": 3,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S061",
+      "paper_id": 1942,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S062",
+      "paper_id": 4851,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S063",
+      "paper_id": 1663,
+      "stratum": "kept",
+      "k": 3,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S064",
+      "paper_id": 1099,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S065",
+      "paper_id": 1159,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S066",
+      "paper_id": 4810,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S067",
+      "paper_id": 2793,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S068",
+      "paper_id": 1122,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S069",
+      "paper_id": 4421,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S070",
+      "paper_id": 1973,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S071",
+      "paper_id": 1075,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S072",
+      "paper_id": 3829,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S073",
+      "paper_id": 1735,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "hybrid",
+        "llama-4-scout": "hybrid"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S074",
+      "paper_id": 4537,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S075",
+      "paper_id": 405,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S076",
+      "paper_id": 1112,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S077",
+      "paper_id": 2166,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S078",
+      "paper_id": 146,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S079",
+      "paper_id": 1333,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S080",
+      "paper_id": 551,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S081",
+      "paper_id": 422,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S082",
+      "paper_id": 4372,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S083",
+      "paper_id": 4879,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S084",
+      "paper_id": 4887,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S085",
+      "paper_id": 1979,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "hybrid",
+        "gemma4-31b-it": "hybrid",
+        "gpt-oss-120b": "hybrid",
+        "mistral-small-4": "hybrid",
+        "llama-4-scout": "hybrid"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S086",
+      "paper_id": 1337,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S087",
+      "paper_id": 1912,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S088",
+      "paper_id": 122,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S089",
+      "paper_id": 1232,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S090",
+      "paper_id": 2384,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S091",
+      "paper_id": 2229,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S092",
+      "paper_id": 2906,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S093",
+      "paper_id": 1079,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S094",
+      "paper_id": 1177,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S095",
+      "paper_id": 1253,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S096",
+      "paper_id": 2947,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S097",
+      "paper_id": 1165,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S098",
+      "paper_id": 4385,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S099",
+      "paper_id": 4099,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S100",
+      "paper_id": 3066,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S101",
+      "paper_id": 1257,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S102",
+      "paper_id": 876,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S103",
+      "paper_id": 2460,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S104",
+      "paper_id": 1780,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S105",
+      "paper_id": 3706,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S106",
+      "paper_id": 80,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S107",
+      "paper_id": 1274,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S108",
+      "paper_id": 3439,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S109",
+      "paper_id": 434,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S110",
+      "paper_id": 49,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S111",
+      "paper_id": 229,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S112",
+      "paper_id": 4434,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S113",
+      "paper_id": 300,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S114",
+      "paper_id": 2090,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S115",
+      "paper_id": 1767,
+      "stratum": "kept",
+      "k": 3,
+      "votes": {
+        "qwen38-27b": "hybrid",
+        "gemma4-31b-it": "hybrid",
+        "gpt-oss-120b": "hybrid",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S116",
+      "paper_id": 2903,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S117",
+      "paper_id": 4169,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S118",
+      "paper_id": 3530,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S119",
+      "paper_id": 4937,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S120",
+      "paper_id": 1141,
+      "stratum": "out_of_scope",
+      "k": 1,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S121",
+      "paper_id": 4804,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S122",
+      "paper_id": 23,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S123",
+      "paper_id": 1915,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S124",
+      "paper_id": 298,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S125",
+      "paper_id": 4390,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S126",
+      "paper_id": 2021,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S127",
+      "paper_id": 1025,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S128",
+      "paper_id": 3154,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S129",
+      "paper_id": 1959,
+      "stratum": "kept",
+      "k": 3,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "hybrid",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S130",
+      "paper_id": 1170,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S131",
+      "paper_id": 1353,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S132",
+      "paper_id": 3034,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S133",
+      "paper_id": 1073,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S134",
+      "paper_id": 1684,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S135",
+      "paper_id": 1602,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S136",
+      "paper_id": 3101,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S137",
+      "paper_id": 4809,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S138",
+      "paper_id": 3753,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S139",
+      "paper_id": 104,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S140",
+      "paper_id": 2069,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S141",
+      "paper_id": 2466,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S142",
+      "paper_id": 3569,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S143",
+      "paper_id": 1593,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S144",
+      "paper_id": 1043,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S145",
+      "paper_id": 2468,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S146",
+      "paper_id": 839,
+      "stratum": "kept",
+      "k": 4,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S147",
+      "paper_id": 1140,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S148",
+      "paper_id": 2318,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S149",
+      "paper_id": 341,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S150",
+      "paper_id": 2375,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S151",
+      "paper_id": 3233,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S152",
+      "paper_id": 951,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S153",
+      "paper_id": 2334,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S154",
+      "paper_id": 2526,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S155",
+      "paper_id": 4753,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S156",
+      "paper_id": 478,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S157",
+      "paper_id": 4063,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S158",
+      "paper_id": 1425,
+      "stratum": "kept",
+      "k": 4,
+      "votes": {
+        "qwen38-27b": "hybrid",
+        "gemma4-31b-it": "hybrid",
+        "gpt-oss-120b": "hybrid",
+        "mistral-small-4": "hybrid",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S159",
+      "paper_id": 3432,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S160",
+      "paper_id": 2064,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S161",
+      "paper_id": 3219,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S162",
+      "paper_id": 1125,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S163",
+      "paper_id": 9,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S164",
+      "paper_id": 2815,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S165",
+      "paper_id": 696,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S166",
+      "paper_id": 1139,
+      "stratum": "kept",
+      "k": 5,
+      "votes": {
+        "qwen38-27b": "in-scope",
+        "gemma4-31b-it": "in-scope",
+        "gpt-oss-120b": "in-scope",
+        "mistral-small-4": "in-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "kept"
+    },
+    {
+      "index": "S167",
+      "paper_id": 1635,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S168",
+      "paper_id": 553,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S169",
+      "paper_id": 1911,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "hybrid",
+        "llama-4-scout": "hybrid"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S170",
+      "paper_id": 694,
+      "stratum": "out_of_scope",
+      "k": 1,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S171",
+      "paper_id": 172,
+      "stratum": "boundary_k2",
+      "k": 2,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "hybrid",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "in-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    },
+    {
+      "index": "S172",
+      "paper_id": 2670,
+      "stratum": "out_of_scope",
+      "k": 0,
+      "votes": {
+        "qwen38-27b": "out-of-scope",
+        "gemma4-31b-it": "out-of-scope",
+        "gpt-oss-120b": "out-of-scope",
+        "mistral-small-4": "out-of-scope",
+        "llama-4-scout": "out-of-scope"
+      },
+      "ensemble_label": "out-of-scope"
+    }
+  ]
+}
