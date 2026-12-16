@@ -10,6 +10,8 @@ This document is the pre-registered contract for RQ0. All numbers below are the
 ACTUAL drawn values from the 2026-12-16 run on `results.db`. No post-hoc
 revision is permitted (see §10).
 
+> **Amendment 2026-12-16:** the LLM comparison actor is the k≥2 ensemble (Decision 15 k-rule amended for recall maximization); the review-sample strata are re-baselined under the amended rule in a subsequent addendum.
+
 ---
 
 ## 1. Purpose
@@ -19,8 +21,8 @@ compare to human expert screening error?"*
 
 RQ0 is the thesis justification for using LLMs at all in SoK screening: it
 establishes, on the same corpus and the same title/abstract evidence, whether
-the LLM ensemble (p1, k-rule k ≥ 3 of 5 raters) screens at least as reliably as
-a human expert. It produces the reference standard (human-adjudicated labels)
+the LLM ensemble (p1, k-rule k ≥ 2 of 5 raters, min_kept = 2 as amended
+2026-12-16) screens at least as reliably as a human expert. It produces the reference standard (human-adjudicated labels)
 against which the LLM error rates of RQ1–RQ3 are measured.
 
 **Human-error benchmark:** Wang Z, Nayfeh T, Tetzlaff J, O'Blenis P, Murad MH
@@ -210,7 +212,7 @@ on the independent pre-resolution labels):
 
 **Locked before any human screens; no post-hoc revision.**
 
-The claim *"the LLM ensemble (p1, k-rule k ≥ 3) screens at least as reliably as
+The claim *"the LLM ensemble (p1, k-rule k ≥ 2) screens at least as reliably as
 a single human expert on this corpus"* **HOLDS iff** the ensemble's
 prevalence-weighted error rate is (a) within the 95% CI range spanned by the
 two human reviewers' weighted error rates, or (b) at or below the worse human

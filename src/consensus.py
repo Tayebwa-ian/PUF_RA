@@ -10,16 +10,18 @@ rater panel per Decision 18. The per-paper consensus is resolved by the
 
 - ``k = n_in + n_hybrid`` (the number of "physical" votes;
   out-of-scope votes = 5 - k),
-- ``kept``         <=> n_total = 5 and k >= 3,
-- ``out-of-scope`` <=> n_total = 5 and k <= 2,
+- ``kept``         <=> n_total = 5 and k >= ``MIN_KEPT`` (amended
+  2026-12-16: ``MIN_KEPT`` = 2; the pre-amendment rule was k >= 3),
+- ``out-of-scope`` <=> n_total = 5 and k < ``MIN_KEPT`` (amended:
+  k <= 1; the pre-amendment rule was k <= 2),
 - ``incomplete``   <=> n_total < 5 (a rater run is missing the paper,
   e.g. the known llama-4-scout p3 gap at paper 4973). The k-rule is
   defined for exactly 5 raters, so an incomplete paper is never
   silently resolved and ``k`` stays NULL.
 
-The rule is *total*: it resolves all 21 distinct order-insensitive vote
-splits of 5 votes, including ``2-2-1`` (no majority), where
-n_in = 2, n_hybrid = 2, n_out = 1 gives k = 4 -> kept.
+The rule is *total* for any keep threshold: it resolves all 21 distinct
+order-insensitive vote splits of 5 votes, including ``2-2-1`` (no
+majority), where n_in = 2, n_hybrid = 2, n_out = 1 gives k = 4 -> kept.
 
 Per the user's 2026-12-14 direction the consensus is computed for all 5
 prompts (p1-p5) for comparison; **p1** is the recommended designated
@@ -64,6 +66,7 @@ __all__ = [
     "DESIGNATED_PROMPT",
     "DESIGNATED_PROMPTS",
     "CoverageReport",
+    "MIN_KEPT",
     "ModelCoverage",
     "apply_k_rule",
     "collect_votes",
@@ -101,6 +104,11 @@ CONSENSUS_RATERS: tuple[str, ...] = (
     "mistral-small-4",
     "llama-4-scout",
 )
+
+#: Decision-15 k-rule keep threshold as amended 2026-12-16 (user-directed
+#: recall maximization); the pre-amendment rule was 3. Valid range 1..5
+#: for the 5-rater panel.
+MIN_KEPT: int = 2
 
 
 @dataclass(frozen=True)
@@ -254,7 +262,9 @@ def collect_votes(
     return votes_by_paper, report
 
 
-def apply_k_rule(votes_per_paper: dict[str, str]) -> dict[str, object]:
+def apply_k_rule(
+    votes_per_paper: dict[str, str], min_kept: int = MIN_KEPT
+) -> dict[str, object]:
     """Apply the Decision 15 k-rule to one paper's votes.
 
     Pure function: ``{model: vote_label}`` -> ``{'n_in', 'n_hybrid',
@@ -262,24 +272,37 @@ def apply_k_rule(votes_per_paper: dict[str, str]) -> dict[str, object]:
     semantics:
 
     - ``k = n_in + n_hybrid``, or ``None`` when ``n_total != 5``;
-    - ``kept``         <=> n_total = 5 and k >= 3;
-    - ``out-of-scope`` <=> n_total = 5 and k <= 2;
+    - ``kept``         <=> n_total = 5 and k >= ``min_kept``;
+    - ``out-of-scope`` <=> n_total = 5 and k < ``min_kept``;
     - ``incomplete``   <=> n_total < 5 (never an exception, never a
       silent resolution).
 
-    The rule is total over all 21 order-insensitive vote splits; e.g.
-    ``2-2-1`` (n_in=2, n_hybrid=2, n_out=1) gives k = 4 -> kept.
+    The default ``min_kept`` is :data:`MIN_KEPT` = 2 (the k-rule as
+    amended 2026-12-16; the pre-amendment rule was k >= 3). The rule is
+    total over all 21 order-insensitive vote splits for any threshold;
+    e.g. ``2-2-1`` (n_in=2, n_hybrid=2, n_out=1) gives k = 4 -> kept.
 
     Args:
         votes_per_paper: One paper's raw votes, ``model -> vote_label``.
+        min_kept: Keep threshold for k; an int in 1..5.
 
     Returns:
         The six k-rule fields plus the consensus label.
 
     Raises:
         ValueError: if ``votes_per_paper`` is not a dict or contains a
-            vote label other than the three raw vote labels.
+            vote label other than the three raw vote labels, or if
+            ``min_kept`` is not an int in 1..5.
     """
+    if (
+        isinstance(min_kept, bool)
+        or not isinstance(min_kept, int)
+        or not 1 <= min_kept <= 5
+    ):
+        raise ValueError(
+            "min_kept must be an int in 1..5 (keep threshold for the "
+            f"5-rater k-rule), got {min_kept!r}"
+        )
     if not isinstance(votes_per_paper, dict):
         raise ValueError(
             "votes_per_paper must be a {model: vote_label} dict, "
@@ -315,24 +338,28 @@ def apply_k_rule(votes_per_paper: dict[str, str]) -> dict[str, object]:
         "n_out": n_out,
         "n_total": n_total,
         "k": k,
-        "consensus_label": "kept" if k >= 3 else "out-of-scope",
+        "consensus_label": "kept" if k >= min_kept else "out-of-scope",
     }
 
 
-def resolve_corpus(votes: dict[int, dict[str, str]]) -> list[dict[str, object]]:
+def resolve_corpus(
+    votes: dict[int, dict[str, str]], min_kept: int = MIN_KEPT
+) -> list[dict[str, object]]:
     """Resolve the consensus for every paper in ``votes``.
 
     Args:
         votes: ``paper_id -> {model: vote_label}`` as returned by
             :func:`collect_votes` (papers with fewer than all 5 votes
             are resolved as ``incomplete``).
+        min_kept: Keep threshold for the k-rule (see
+            :func:`apply_k_rule`); defaults to :data:`MIN_KEPT` = 2.
 
     Returns:
         Row dicts for ``llm_consensus`` (``paper_id`` plus the six
         computed fields), sorted by ``paper_id`` ascending.
     """
     rows = [
-        {"paper_id": paper_id, **apply_k_rule(votes_by_model)}
+        {"paper_id": paper_id, **apply_k_rule(votes_by_model, min_kept)}
         for paper_id, votes_by_model in votes.items()
     ]
     rows.sort(key=lambda row: row["paper_id"])

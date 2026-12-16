@@ -50,6 +50,7 @@ import pytest
 from src.consensus import (
     DESIGNATED_PROMPT,
     DESIGNATED_PROMPTS,
+    MIN_KEPT,
     apply_k_rule,
     collect_votes,
     fisher_exact,
@@ -83,31 +84,54 @@ def _db() -> sqlite3.Connection:
 # k-rule: all 21 order-insensitive vote splits
 # ---------------------------------------------------------------------------
 
-def _all_splits() -> list[tuple[int, int, int]]:
-    """All multisets of size 5 over {in-scope, hybrid, out-of-scope}."""
-    splits = set()
-    for n_in in range(6):
-        for n_hybrid in range(6 - n_in):
-            splits.add((n_in, n_hybrid, 5 - n_in - n_hybrid))
-    return sorted(splits)
+#: All 21 distinct order-insensitive (n_in, n_hybrid, n_out) vote splits
+#: of 5 votes, enumerated explicitly. Splits per k = n_in + n_hybrid:
+#: k = 0: 1 split;  k = 1: 2;  k = 2: 3;  k = 3: 4;  k = 4: 5;
+#: k = 5: 6  (1 + 2 + 3 + 4 + 5 + 6 = 21).
+ALL_21_SPLITS: tuple[tuple[int, int, int], ...] = (
+    # k = 0
+    (0, 0, 5),
+    # k = 1
+    (1, 0, 4),
+    (0, 1, 4),
+    # k = 2
+    (2, 0, 3),
+    (1, 1, 3),
+    (0, 2, 3),
+    # k = 3
+    (3, 0, 2),
+    (2, 1, 2),
+    (1, 2, 2),
+    (0, 3, 2),
+    # k = 4
+    (4, 0, 1),
+    (3, 1, 1),
+    (2, 2, 1),
+    (1, 3, 1),
+    (0, 4, 1),
+    # k = 5
+    (5, 0, 0),
+    (4, 1, 0),
+    (3, 2, 0),
+    (2, 3, 0),
+    (1, 4, 0),
+    (0, 5, 0),
+)
 
 
-def test_k_rule_all_21_splits():
-    """Every distinct (n_in, n_hybrid, n_out) split resolves per the rule.
+def _votes_for_split(n_in: int, n_hybrid: int, n_out: int) -> dict[str, str]:
+    labels = [IN] * n_in + [HY] * n_hybrid + [OUT] * n_out
+    return {f"rater{i}": label for i, label in enumerate(labels)}
 
-    Expected values derive from the definition: k = n_in + n_hybrid,
-    kept <=> n_total = 5 and k >= 3 (Decision 15).
-    """
-    splits = _all_splits()
-    assert len(splits) == 21
-    for n_in, n_hybrid, n_out in splits:
-        votes = {
-            f"rater{i}": label
-            for i, label in enumerate([IN] * n_in + [HY] * n_hybrid + [OUT] * n_out)
-        }
-        result = apply_k_rule(votes)
+
+def _assert_split_table(min_kept: int, n_kept: int, n_out_label: int) -> None:
+    """Every one of the 21 splits resolves per k >= min_kept, and the
+    kept/out tally matches the stated combinatorics."""
+    seen_kept = seen_out = 0
+    for n_in, n_hybrid, n_out in ALL_21_SPLITS:
+        result = apply_k_rule(_votes_for_split(n_in, n_hybrid, n_out), min_kept)
         k = n_in + n_hybrid
-        expected_label = "kept" if k >= 3 else "out-of-scope"
+        expected_label = "kept" if k >= min_kept else "out-of-scope"
         assert result == {
             "n_in": n_in,
             "n_hybrid": n_hybrid,
@@ -116,17 +140,42 @@ def test_k_rule_all_21_splits():
             "k": k,
             "consensus_label": expected_label,
         }, f"split ({n_in}, {n_hybrid}, {n_out})"
+        seen_kept += expected_label == "kept"
+        seen_out += expected_label == "out-of-scope"
+    assert seen_kept == n_kept
+    assert seen_out == n_out_label
+
+
+def test_k_rule_all_21_splits_amended_min_kept_2():
+    """Amended rule (2026-12-16, MIN_KEPT = 2): kept <=> k >= 2.
+
+    kept: the 18 splits with k in {2, 3, 4, 5} (3 + 4 + 5 + 6);
+    out-of-scope: the 3 splits with k in {0, 1} (1 + 2).
+    """
+    assert MIN_KEPT == 2
+    _assert_split_table(MIN_KEPT, n_kept=18, n_out_label=3)
+
+
+def test_k_rule_all_21_splits_historical_min_kept_3():
+    """Historical rule (pre-amendment, min_kept = 3): kept <=> k >= 3.
+
+    kept: the 15 splits with k in {3, 4, 5} (4 + 5 + 6);
+    out-of-scope: the 6 splits with k in {0, 1, 2} (1 + 2 + 3).
+    """
+    _assert_split_table(3, n_kept=15, n_out_label=6)
 
 
 def test_k_rule_boundary_splits():
-    """The named boundaries from the task statement (hand-verified)."""
+    """The named boundaries (hand-verified), amended rule 2026-12-16."""
     # (n_in, n_hybrid, n_out) -> (k, label)
     cases = {
-        (3, 2, 0): (5, "kept"),       # k = 5
-        (3, 0, 2): (3, "kept"),       # k = 3, boundary: just barely kept
-        (2, 0, 3): (2, "out-of-scope"),  # k = 2, boundary: just barely out
-        (2, 2, 1): (4, "kept"),       # 2-2-1: no majority, still total
-        (1, 1, 3): (2, "out-of-scope"),  # k = 2
+        (3, 2, 0): (5, "kept"),           # k = 5
+        (3, 0, 2): (3, "kept"),           # k = 3
+        (2, 0, 3): (2, "kept"),           # k = 2: amended keep boundary
+                                          # (out-of-scope pre-2026-12-16)
+        (2, 2, 1): (4, "kept"),           # 2-2-1: no majority, still total
+        (1, 1, 3): (2, "kept"),           # k = 2 (amended: kept)
+        (0, 1, 4): (1, "out-of-scope"),   # k = 1: amended out-of-scope boundary
     }
     for (n_in, n_hybrid, n_out), (expected_k, expected_label) in cases.items():
         votes = {
@@ -140,7 +189,7 @@ def test_k_rule_boundary_splits():
 
 
 def test_apply_k_rule_incomplete_never_resolved():
-    """n_total < 5 -> 'incomplete' with k None, never an exception."""
+    """n_total < 5 -> 'incomplete' with k None, for any min_kept."""
     r4 = apply_k_rule({"r1": IN, "r2": HY, "r3": OUT, "r4": IN})
     assert r4 == {"n_in": 2, "n_hybrid": 1, "n_out": 1, "n_total": 4,
                   "k": None, "consensus_label": "incomplete"}
@@ -150,6 +199,34 @@ def test_apply_k_rule_incomplete_never_resolved():
     r0 = apply_k_rule({})
     assert r0 == {"n_in": 0, "n_hybrid": 0, "n_out": 0, "n_total": 0,
                   "k": None, "consensus_label": "incomplete"}
+    # Incomplete handling is unchanged under any valid min_kept (the
+    # n_total != 5 check precedes the k comparison).
+    for min_kept in (1, 2, 3, 4, 5):
+        assert apply_k_rule(
+            {"r1": IN, "r2": HY, "r3": OUT, "r4": IN}, min_kept
+        ) == {"n_in": 2, "n_hybrid": 1, "n_out": 1, "n_total": 4,
+              "k": None, "consensus_label": "incomplete"}
+        assert apply_k_rule({}, min_kept)["consensus_label"] == "incomplete"
+
+
+def test_apply_k_rule_default_min_kept():
+    """No min_kept given -> the amended default (MIN_KEPT = 2) applies:
+    a k = 2 paper is kept, a k = 1 paper is out-of-scope."""
+    k2 = apply_k_rule({"r1": IN, "r2": IN, "r3": OUT, "r4": OUT, "r5": OUT})
+    assert k2["k"] == 2
+    assert k2["consensus_label"] == "kept"
+    k1 = apply_k_rule({"r1": IN, "r2": OUT, "r3": OUT, "r4": OUT, "r5": OUT})
+    assert k1["k"] == 1
+    assert k1["consensus_label"] == "out-of-scope"
+
+
+def test_apply_k_rule_min_kept_validation():
+    votes = {"r1": IN, "r2": OUT, "r3": OUT, "r4": OUT, "r5": OUT}
+    for bad in (0, 6, 2.0, "2", None, True):
+        with pytest.raises(ValueError, match="min_kept must be an int in 1"):
+            apply_k_rule(votes, min_kept=bad)  # type: ignore[arg-type]
+    # The historical threshold 3 remains a valid value (audit re-runs).
+    assert apply_k_rule(votes, min_kept=3)["consensus_label"] == "out-of-scope"
 
 
 def test_apply_k_rule_unknown_vote_label_raises():
@@ -328,7 +405,8 @@ def test_store_consensus_idempotent_no_duplicates():
 def _five_rater_votes():
     """5-rater votes over 3 papers (run_ids 1-5 are the provenance)."""
     return {
-        # 2 in-scope + 1 hybrid -> k = 3 -> kept (boundary: just barely kept)
+        # 2 in-scope + 1 hybrid -> k = 3 -> kept (kept under both the
+# amended and the historical k-rule)
         1: {"a": IN, "b": IN, "c": HY, "d": OUT, "e": OUT},
         # e missing (the paper-4973-style gap) -> n_total = 4, k NULL
         2: {"a": HY, "b": HY, "c": OUT, "d": IN},
@@ -347,16 +425,18 @@ def test_store_consensus_changed_vote_updates_in_place():
         4: {"a": IN, "b": HY, "c": HY, "d": OUT, "e": OUT},
     }  # 1 in + 2 hybrid -> k = 3 -> kept
     store_consensus(conn, "p1", votes, resolve_corpus(votes), FIVE_RUN_IDS)
-    # Flip rater a's vote to out-of-scope: 0 in + 2 hybrid -> k = 2 ->
-    # out-of-scope. The row must update in place, not duplicate.
-    votes[4] = {"a": OUT, "b": HY, "c": HY, "d": OUT, "e": OUT}
+    # Flip rater a to out-of-scope and rater b from hybrid to out-of-scope:
+    # 0 in + 1 hybrid -> k = 1 -> out-of-scope. The row must update in
+    # place, not duplicate. (Amended rule 2026-12-16: a single-vote flip
+    # to k = 2 would now stay kept, so two votes flip to move the label.)
+    votes[4] = {"a": OUT, "b": OUT, "c": HY, "d": OUT, "e": OUT}
     store_consensus(conn, "p1", votes, resolve_corpus(votes), FIVE_RUN_IDS)
     row = conn.execute(
         "SELECT n_in, n_hybrid, n_out, n_total, k, consensus_label FROM "
         "llm_consensus WHERE paper_id = 4 AND prompt_id = 'p1'"
     ).fetchall()
     assert len(row) == 1
-    assert row[0] == (0, 2, 3, 5, 2, "out-of-scope")
+    assert row[0] == (0, 1, 4, 5, 1, "out-of-scope")
     vote_row = conn.execute(
         "SELECT vote FROM llm_consensus_votes WHERE paper_id = 4 AND "
         "model = 'a' AND prompt_id = 'p1'"
@@ -376,7 +456,7 @@ def test_store_consensus_incomplete_row_has_null_k():
         "WHERE prompt_id = 'p1' ORDER BY paper_id"
     ).fetchall()
     assert rows == [
-        (1, 2, 1, 2, 5, 3, "kept"),           # k = 2 + 1 = 3, boundary kept
+        (1, 2, 1, 2, 5, 3, "kept"),           # k = 2 + 1 = 3 (kept at any valid threshold)
         (2, 1, 2, 1, 4, None, "incomplete"),  # rater e missing; k NULL
         (3, 1, 0, 4, 5, 1, "out-of-scope"),   # k = 1
     ]
@@ -434,6 +514,21 @@ def test_resolve_corpus_ascending_and_fields():
         "paper_id": 7, "n_in": 1, "n_hybrid": 0, "n_out": 0,
         "n_total": 1, "k": None, "consensus_label": "incomplete",
     }
+
+
+def test_resolve_corpus_min_kept_passthrough():
+    """resolve_corpus passes min_kept through to the k-rule; the default
+    is the amended MIN_KEPT = 2."""
+    votes = {3: {"a": IN, "b": IN, "c": OUT, "d": OUT, "e": OUT}}  # k = 2
+    # Amended default: k = 2 is kept.
+    assert resolve_corpus(votes)[0]["consensus_label"] == "kept"
+    # Historical threshold: k = 2 is out-of-scope.
+    assert resolve_corpus(votes, min_kept=3)[0]["consensus_label"] == (
+        "out-of-scope"
+    )
+    # Validation propagates from apply_k_rule.
+    with pytest.raises(ValueError, match="min_kept must be an int in 1"):
+        resolve_corpus(votes, min_kept=0)
 
 
 # ---------------------------------------------------------------------------

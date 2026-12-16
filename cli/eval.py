@@ -77,6 +77,24 @@ def resolve_model_endpoint(
     return base_url, api_key
 
 
+def _min_kept_type(value: str) -> int:
+    """Argparse type for ``--min-kept``: an int in 1..5.
+
+    Out-of-range values (and non-ints) raise ``ArgumentTypeError``, which
+    argparse turns into a one-line error with exit code 2 — never a
+    traceback.
+    """
+    try:
+        min_kept = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid int value: {value!r}") from exc
+    if not 1 <= min_kept <= 5:
+        raise argparse.ArgumentTypeError(
+            "keep threshold must be an int in 1..5 (5-rater k-rule)"
+        )
+    return min_kept
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="puf eval",
@@ -183,6 +201,9 @@ def _build_parser() -> argparse.ArgumentParser:
     cons_p.add_argument("--models", nargs="+", default=list(consensus.CONSENSUS_RATERS),
                         metavar="MODEL",
                         help="Rater models (default: the Decision-15 rater panel, src.consensus.CONSENSUS_RATERS)")
+    cons_p.add_argument("--min-kept", type=_min_kept_type,
+                        default=consensus.MIN_KEPT,
+                        help="keep threshold for the k-rule (Decision 15, amended 2026-12-16; default 2; the historical rule is 3)")
     cons_p.add_argument("--store", action="store_true",
                         help="Persist votes + resolved rows (idempotent upsert); without this flag nothing is written")
     cons_p.add_argument("--db", default="results.db", help="SQLite database path")
@@ -192,17 +213,19 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _consensus_command(args: argparse.Namespace) -> int:
     """Decision 15: one prompt per invocation — collect the raw rater
-    votes, resolve the k-rule consensus, print coverage + distribution +
-    agreement statistics, and (with ``--store``) persist both.
+    votes, resolve the k-rule consensus (keep threshold ``--min-kept``,
+    default ``MIN_KEPT`` = 2 as amended 2026-12-16), print coverage +
+    distribution + agreement statistics, and (with ``--store``) persist
+    both.
 
     Order: compute -> print -> store. A missing rater run (no matching
-    ``eval_runs`` row) is a one-line stderr error with exit code 2, never
-    a traceback.
+    ``eval_runs`` row) or an out-of-range ``--min-kept`` is a one-line
+    stderr error with exit code 2, never a traceback.
     """
     try:
         with get_connection(args.db) as conn:
             votes, report = consensus.collect_votes(conn, args.models, args.prompt_id)
-            resolved = consensus.resolve_corpus(votes)
+            resolved = consensus.resolve_corpus(votes, args.min_kept)
             run_ids = {m: c.run_id for m, c in report.models.items()}
             kappa = consensus.fleiss_kappa(votes, args.models)
             alpha = consensus.krippendorff_alpha(votes, args.models)
@@ -220,7 +243,8 @@ def _consensus_command(args: argparse.Namespace) -> int:
                 print(f"  {model}: run {cov.run_id}, {cov.n_rows} eval row(s), {missing}")
             print(f"  corpus size: {report.n_corpus_papers} paper(s)")
             print()
-            print("DISTRIBUTION (k-rule: kept <=> k >= 3, out-of-scope <=> k <= 2)")
+            print(f"DISTRIBUTION (k-rule: kept <=> k >= {args.min_kept}, "
+                  f"out-of-scope <=> k <= {args.min_kept - 1})")
             label_counts: dict[str, int] = {}
             k_tally: dict[int, int] = {}
             for row in resolved:
@@ -233,10 +257,10 @@ def _consensus_command(args: argparse.Namespace) -> int:
                 print(f"  {label}: {label_counts.get(label, 0)}")
             for k in range(6):
                 boundary = ""
-                if k == 3:
-                    boundary = "  [kept boundary: k >= 3]"
-                elif k == 2:
-                    boundary = "  [out-of-scope boundary: k <= 2]"
+                if k == args.min_kept:
+                    boundary = f"  [kept boundary: k >= {args.min_kept}]"
+                elif k == args.min_kept - 1:
+                    boundary = f"  [out-of-scope boundary: k <= {args.min_kept - 1}]"
                 print(f"  k={k}: {k_tally.get(k, 0)}{boundary}")
             print()
             print(f"STATISTICS (complete papers only: {kappa['n_papers']} paper(s), "
