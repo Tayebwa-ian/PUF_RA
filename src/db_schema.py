@@ -814,3 +814,81 @@ def _migration_9_add_llm_consensus_tables(conn: sqlite3.Connection) -> None:
     """
     conn.execute(CREATE_LLM_CONSENSUS_VOTES)
     conn.execute(CREATE_LLM_CONSENSUS)
+
+
+CREATE_REVIEW_SAMPLE = """
+CREATE TABLE IF NOT EXISTS review_sample (
+    paper_id INTEGER NOT NULL PRIMARY KEY,
+    stratum TEXT NOT NULL
+        CHECK (stratum IN ('kept', 'boundary_k2', 'out_of_scope')),
+    k INTEGER,
+    prompt_id TEXT NOT NULL,
+    draw_seed INTEGER NOT NULL,
+    drawn_at TEXT NOT NULL DEFAULT current_timestamp,
+    FOREIGN KEY (paper_id) REFERENCES papers(id) ON DELETE CASCADE
+);
+"""
+
+CREATE_REVIEW_SAMPLE_LABELS = """
+CREATE TABLE IF NOT EXISTS review_sample_labels (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    paper_id INTEGER NOT NULL,
+    annotator_id TEXT NOT NULL,
+    label TEXT NOT NULL
+        CHECK (label IN ('in-scope', 'out-of-scope', 'hybrid')),
+    rationale TEXT,
+    created_at TEXT NOT NULL DEFAULT current_timestamp,
+    UNIQUE (paper_id, annotator_id),
+    FOREIGN KEY (paper_id) REFERENCES review_sample(paper_id) ON DELETE CASCADE
+);
+"""
+
+CREATE_REVIEW_SAMPLE_CONSENSUS = """
+CREATE TABLE IF NOT EXISTS review_sample_consensus (
+    paper_id INTEGER NOT NULL PRIMARY KEY,
+    consensus_label TEXT NOT NULL
+        CHECK (consensus_label IN ('in-scope', 'out-of-scope', 'hybrid', 'disagree')),
+    n_annotators INTEGER NOT NULL,
+    n_agree INTEGER NOT NULL,
+    method TEXT,
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT current_timestamp,
+    FOREIGN KEY (paper_id) REFERENCES review_sample(paper_id) ON DELETE CASCADE
+);
+"""
+
+# Add to SCHEMA_STATEMENTS
+SCHEMA_STATEMENTS.append(CREATE_REVIEW_SAMPLE)
+SCHEMA_STATEMENTS.append(CREATE_REVIEW_SAMPLE_LABELS)
+SCHEMA_STATEMENTS.append(CREATE_REVIEW_SAMPLE_CONSENSUS)
+
+
+@register_migration(10, "add_review_sample_tables")
+def _migration_10_add_review_sample_tables(conn: sqlite3.Connection) -> None:
+    """Create the stratified human-review sample tables (schema v10).
+
+    ``review_sample`` is the RQ0 reference-standard sample: one row per drawn
+    paper, tagged with the consensus stratum it was drawn from
+    (``kept`` / ``boundary_k2`` / ``out_of_scope``), the p1 ensemble k-value
+    (in-scope + hybrid votes, NULL for non-kept strata), the consensus prompt
+    the strata were defined at, and the RNG seed of the SRS draw
+    (reproducibility). The draw itself happens in the draw script (later step);
+    this migration only creates the schema.
+
+    ``review_sample_labels`` stores the raw per-annotator human labels
+    (``in-scope`` / ``out-of-scope`` / ``hybrid``), mirroring the gold
+    ``ground_truth`` convention; agreement statistics are computed on these raw
+    labels, never on the resolved label.
+
+    ``review_sample_consensus`` mirrors ``ground_truth_consensus`` semantics
+    (unanimous / majority / disagree, see ``src/eval_store._compute_consensus``)
+    but is populated by a separate Step-3 ingest function, not by this
+    migration.
+
+    Idempotent: uses CREATE TABLE IF NOT EXISTS so re-applying migrations over
+    an already-migrated database (or a fresh schema that already lists the
+    tables in SCHEMA_STATEMENTS) is a no-op.
+    """
+    conn.execute(CREATE_REVIEW_SAMPLE)
+    conn.execute(CREATE_REVIEW_SAMPLE_LABELS)
+    conn.execute(CREATE_REVIEW_SAMPLE_CONSENSUS)

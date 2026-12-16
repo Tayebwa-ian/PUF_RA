@@ -64,6 +64,8 @@
 
 > **Consensus tables (migration v9, Decision 15):** `papers` 1─N `llm_consensus_votes` (raw per-rater votes; `run_id` → `eval_runs` is provenance) and `papers` 1─N `llm_consensus` (one resolved label per paper × designated prompt).
 
+> **Review sample tables (migration v10, RQ0 reference standard):** `review_sample` 1─N `review_sample_labels` (raw per-annotator human labels) and `review_sample` 1─N `review_sample_consensus` (one resolved label per sampled paper).
+
 ## Table Reference
 
 ### `sources`
@@ -318,6 +320,43 @@ Added (with `reference_lists`) by migration **v2**.
 
 **Composite UNIQUE constraint:** `(paper_id, prompt_id)` — one resolved label per paper per designated prompt (all 5 prompts are stored for sensitivity comparison). Added by migration **v9** — Decision 15 LLM-consensus labeling. Semantics: `kept` ⇔ n_total = 5 AND k ≥ 3; `out-of-scope` ⇔ n_total = 5 AND k ≤ 2 (Decision 15 k-rule, 5 raters); `incomplete` ⇔ n_total < 5 (a rater run is missing the paper — the k-rule is defined for 5 votes only, so the row is never silently resolved and k is NULL).
 
+### `review_sample`
+| Column | Type | Constraints | Description |
+|---|---|---|---|
+| paper_id | INTEGER | PK, FK → papers(id) ON DELETE CASCADE | Paper reference (one row per sampled paper) |
+| stratum | TEXT | NOT NULL, CHECK in ('kept','boundary_k2','out_of_scope') | Consensus stratum the paper was drawn from (Decision 15 k-strata) |
+| k | INTEGER | NULLABLE | p1 ensemble k-value (in-scope + hybrid votes); NULL for non-kept strata |
+| prompt_id | TEXT | NOT NULL | Consensus prompt the strata were defined at (currently 'p1') |
+| draw_seed | INTEGER | NOT NULL | RNG seed of the stratified random draw (reproducibility) |
+| drawn_at | TEXT | NOT NULL, DEFAULT current_timestamp | When the sample was drawn |
+
+**Primary key:** `paper_id` — one row per sampled paper. Added by migration **v10** — stratified human-review sample (RQ0 reference-standard data). The draw itself is performed by a later-step script; the migration only creates the schema. The existing 50-paper gold tables (`ground_truth`, `ground_truth_consensus`) are a separate dataset and are not modified by v10.
+
+### `review_sample_labels`
+| Column | Type | Constraints | Description |
+|---|---|---|---|
+| id | INTEGER | PK, AUTOINCREMENT | Primary key |
+| paper_id | INTEGER | NOT NULL, FK → review_sample(paper_id) ON DELETE CASCADE | Sampled-paper reference |
+| annotator_id | TEXT | NOT NULL | Stable id per human annotator (mirrors the `ground_truth` convention) |
+| label | TEXT | NOT NULL, CHECK in ('in-scope','out-of-scope','hybrid') | Gold label |
+| rationale | TEXT | NULLABLE | One-line justification |
+| created_at | TEXT | NOT NULL, DEFAULT current_timestamp | Timestamp |
+
+**Composite UNIQUE constraint:** `(paper_id, annotator_id)` — one label per paper per annotator. Added by migration **v10** — RQ0 reference-standard data. Inter-rater agreement statistics are computed on these raw labels, never on the resolved label.
+
+### `review_sample_consensus`
+| Column | Type | Constraints | Description |
+|---|---|---|---|
+| paper_id | INTEGER | PK, FK → review_sample(paper_id) ON DELETE CASCADE | Sampled-paper reference |
+| consensus_label | TEXT | NOT NULL, CHECK in ('in-scope','out-of-scope','hybrid','disagree') | Agreed label, or 'disagree' if annotators clash |
+| n_annotators | INTEGER | NOT NULL | Number of annotators for this paper |
+| n_agree | INTEGER | NOT NULL | Size of the majority |
+| method | TEXT | NULLABLE | 'unanimous' or 'majority' |
+| notes | TEXT | NULLABLE | Free-form notes |
+| created_at | TEXT | NOT NULL, DEFAULT current_timestamp | Timestamp |
+
+**Primary key:** `paper_id` — one resolved label per sampled paper. Added by migration **v10** — mirrors the semantics of `ground_truth_consensus` (unanimous / majority / disagree, see `src/eval_store._compute_consensus`); populated by a Step-3 ingest function, not by the migration itself.
+
 ### Migration history (`schema_migrations`)
 | Version | Name | Adds |
 |---|---|---|
@@ -330,6 +369,7 @@ Added (with `reference_lists`) by migration **v2**.
 | 7 | `add_evals_call_provenance` | `evals` per-call LLM provenance columns, `eval_runs.base_url`, `eval_runs.models_snapshot` |
 | 8 | `add_topic_embeddings` | `topic_embeddings` table |
 | 9 | `add_llm_consensus_tables` | `llm_consensus_votes`, `llm_consensus` (Decision 15 LLM-consensus labeling) |
+| 10 | `add_review_sample_tables` | `review_sample`, `review_sample_labels`, `review_sample_consensus` (stratified human-review sample, RQ0 reference standard) |
 
 ## Index Recommendations
 

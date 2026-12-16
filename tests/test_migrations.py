@@ -272,7 +272,7 @@ def test_migration_7_registered_in_order():
     v7 = [(version, name) for (version, name, _) in MIGRATIONS if version == 7]
     assert v7 == [(7, "add_evals_call_provenance")]
     versions = sorted(version for (version, _, _) in MIGRATIONS)
-    assert versions == [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    assert versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 
 # ---------------------------------------------------------------------------
@@ -535,4 +535,226 @@ def test_llm_consensus_valid_inserts_incomplete_and_kept():
     assert conn.execute(
         "SELECT COUNT(*) FROM llm_consensus_votes WHERE paper_id = ?", (paper_id,)
     ).fetchone()[0] == 1
+    conn.close()
+
+
+# ---------------------------------------------------------------------------
+# v10: add_review_sample_tables
+# ---------------------------------------------------------------------------
+
+REVIEW_SAMPLE_COLUMNS = (
+    "paper_id",
+    "stratum",
+    "k",
+    "prompt_id",
+    "draw_seed",
+    "drawn_at",
+)
+
+REVIEW_SAMPLE_LABELS_COLUMNS = (
+    "id",
+    "paper_id",
+    "annotator_id",
+    "label",
+    "rationale",
+    "created_at",
+)
+
+REVIEW_SAMPLE_CONSENSUS_COLUMNS = (
+    "paper_id",
+    "consensus_label",
+    "n_annotators",
+    "n_agree",
+    "method",
+    "notes",
+    "created_at",
+)
+
+GOLD_TABLES = ("ground_truth", "ground_truth_consensus")
+
+
+def _make_review_sample_db() -> tuple[sqlite3.Connection, int]:
+    """Create a fully-migrated in-memory DB with one paper in review_sample.
+
+    ``PRAGMA foreign_keys=ON`` mirrors ``get_connection`` so FK cascade
+    behavior matches production.
+    """
+    conn = sqlite3.connect(":memory:")
+    conn.execute("PRAGMA foreign_keys=ON")
+    create_schema(conn)
+    apply_migrations(conn)
+    conn.execute(
+        "INSERT INTO papers (title, authors, year, abstract, publication_title) "
+        "VALUES (?, ?, ?, ?, ?)",
+        ("Paper A", "Smith", 2023, "Abstract A", "Journal A"),
+    )
+    conn.execute(
+        "INSERT INTO review_sample (paper_id, stratum, k, prompt_id, draw_seed) "
+        "VALUES (?, 'kept', 4, 'p1', 20261215)",
+        (1,),
+    )
+    conn.commit()
+    return conn, 1
+
+
+def test_fresh_db_has_review_sample_tables():
+    conn = sqlite3.connect(":memory:")
+    create_schema(conn)
+    ensure_schema(conn)
+    for table in (
+        "review_sample",
+        "review_sample_labels",
+        "review_sample_consensus",
+    ):
+        assert table_exists(conn, table)
+    assert 10 in get_applied_versions(conn)
+    sample_cols = {r[1] for r in conn.execute("PRAGMA table_info(review_sample)")}
+    assert set(REVIEW_SAMPLE_COLUMNS) <= sample_cols
+    label_cols = {r[1] for r in conn.execute("PRAGMA table_info(review_sample_labels)")}
+    assert set(REVIEW_SAMPLE_LABELS_COLUMNS) <= label_cols
+    consensus_cols = {
+        r[1] for r in conn.execute("PRAGMA table_info(review_sample_consensus)")
+    }
+    assert set(REVIEW_SAMPLE_CONSENSUS_COLUMNS) <= consensus_cols
+    conn.close()
+
+
+def test_apply_migrations_idempotent_v10():
+    conn = sqlite3.connect(":memory:")
+    create_schema(conn)
+    apply_migrations(conn)
+    sql_after_first = {
+        name: conn.execute(
+            "SELECT sql FROM sqlite_master WHERE name = ?", (name,)
+        ).fetchone()[0]
+        for name in (
+            "review_sample",
+            "review_sample_labels",
+            "review_sample_consensus",
+        )
+    }
+    sample_cols_after_first = [r[1] for r in conn.execute("PRAGMA table_info(review_sample)")]
+    # Re-applying must not raise and must leave the schema byte-identical.
+    second = apply_migrations(conn)
+    assert second == []
+    sample_cols = [r[1] for r in conn.execute("PRAGMA table_info(review_sample)")]
+    assert sample_cols == sample_cols_after_first
+    assert len(sample_cols) == len(set(sample_cols))
+    for name, sql in sql_after_first.items():
+        assert (
+            conn.execute(
+                "SELECT sql FROM sqlite_master WHERE name = ?", (name,)
+            ).fetchone()[0]
+            == sql
+        )
+    count_v10 = conn.execute(
+        "SELECT COUNT(*) FROM schema_migrations WHERE version = 10"
+    ).fetchone()[0]
+    assert count_v10 == 1
+    conn.close()
+
+
+def test_review_sample_rejects_invalid_stratum():
+    conn, paper_id = _make_review_sample_db()
+    conn.execute("DELETE FROM review_sample")
+    conn.commit()
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO review_sample (paper_id, stratum, k, prompt_id, draw_seed) "
+            "VALUES (?, 'bogus', NULL, 'p1', 1)",
+            (paper_id,),
+        )
+    conn.close()
+
+
+def test_review_sample_labels_rejects_invalid_label():
+    conn, paper_id = _make_review_sample_db()
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO review_sample_labels (paper_id, annotator_id, label) "
+            "VALUES (?, 'A', 'bogus')",
+            (paper_id,),
+        )
+    conn.close()
+
+
+def test_review_sample_consensus_rejects_invalid_consensus_label():
+    conn, paper_id = _make_review_sample_db()
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO review_sample_consensus "
+            "(paper_id, consensus_label, n_annotators, n_agree) "
+            "VALUES (?, 'bogus', 2, 2)",
+            (paper_id,),
+        )
+    conn.close()
+
+
+def test_review_sample_labels_unique_per_paper_annotator():
+    conn, paper_id = _make_review_sample_db()
+    conn.execute(
+        "INSERT INTO review_sample_labels (paper_id, annotator_id, label) "
+        "VALUES (?, 'A', 'in-scope')",
+        (paper_id,),
+    )
+    conn.commit()
+    # Same (paper_id, annotator_id) with a different label must be rejected.
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO review_sample_labels (paper_id, annotator_id, label) "
+            "VALUES (?, 'A', 'hybrid')",
+            (paper_id,),
+        )
+    conn.close()
+
+
+def test_review_sample_delete_cascades_to_labels_and_consensus():
+    conn, paper_id = _make_review_sample_db()
+    conn.execute(
+        "INSERT INTO review_sample_labels (paper_id, annotator_id, label, rationale) "
+        "VALUES (?, 'A', 'in-scope', 'FIB attack')",
+        (paper_id,),
+    )
+    conn.execute(
+        "INSERT INTO review_sample_consensus "
+        "(paper_id, consensus_label, n_annotators, n_agree, method) "
+        "VALUES (?, 'in-scope', 1, 1, 'unanimous')",
+        (paper_id,),
+    )
+    conn.commit()
+    conn.execute("DELETE FROM review_sample WHERE paper_id = ?", (paper_id,))
+    conn.commit()
+    assert conn.execute("SELECT COUNT(*) FROM review_sample").fetchone()[0] == 0
+    assert (
+        conn.execute("SELECT COUNT(*) FROM review_sample_labels").fetchone()[0] == 0
+    )
+    assert (
+        conn.execute("SELECT COUNT(*) FROM review_sample_consensus").fetchone()[0] == 0
+    )
+    conn.close()
+
+
+def test_v10_does_not_modify_gold_ground_truth_tables():
+    conn = sqlite3.connect(":memory:")
+    create_schema(conn)
+    apply_migrations(conn)
+    gold_before = {
+        name: conn.execute(
+            "SELECT sql FROM sqlite_master WHERE name = ?", (name,)
+        ).fetchone()[0]
+        for name in GOLD_TABLES
+    }
+    # v10 is purely additive: re-applying it must leave the gold tables' DDL
+    # and column sets byte-identical.
+    apply_migrations(conn)
+    for name, sql in gold_before.items():
+        assert (
+            conn.execute(
+                "SELECT sql FROM sqlite_master WHERE name = ?", (name,)
+            ).fetchone()[0]
+            == sql
+        )
+        cols = [r[1] for r in conn.execute(f"PRAGMA table_info({name})")]
+        assert len(cols) == len(set(cols))
+    assert 10 in get_applied_versions(conn)
     conn.close()
