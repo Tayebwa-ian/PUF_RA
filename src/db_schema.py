@@ -820,13 +820,44 @@ CREATE_REVIEW_SAMPLE = """
 CREATE TABLE IF NOT EXISTS review_sample (
     paper_id INTEGER NOT NULL PRIMARY KEY,
     stratum TEXT NOT NULL
-        CHECK (stratum IN ('kept', 'boundary_k2', 'out_of_scope')),
+        CHECK (stratum IN ('kept', 'boundary_k1', 'out_of_scope')),
     k INTEGER,
     prompt_id TEXT NOT NULL,
     draw_seed INTEGER NOT NULL,
     drawn_at TEXT NOT NULL DEFAULT current_timestamp,
     FOREIGN KEY (paper_id) REFERENCES papers(id) ON DELETE CASCADE
 );
+"""
+
+# v11 rebuild DDL: the widened review_sample created as ``review_sample_new``
+# (identical column list/order, PK, and FK; only the stratum CHECK is widened
+# relative to v10, and the table name differs). Derived from the canonical
+# CREATE_REVIEW_SAMPLE so the column list can never drift; only the ``CREATE
+# TABLE`` header is rewritten (drops IF NOT EXISTS and renames the table).
+_CREATE_REVIEW_SAMPLE_WIDENED = (
+    CREATE_REVIEW_SAMPLE.replace(
+        "CREATE TABLE IF NOT EXISTS review_sample",
+        "CREATE TABLE review_sample_new",
+    )
+)
+
+# v11 row remap: re-derive ``stratum`` from the stored p1 k-value under the
+# amended k-rule (kept <=> k >= 2). A NULL k is impossible per the schema
+# (every non-incomplete row carries k in 0..5) but is skipped defensively.
+_REVIEW_SAMPLE_REMAP_INSERT = """
+INSERT INTO review_sample_new (paper_id, stratum, k, prompt_id, draw_seed, drawn_at)
+SELECT paper_id,
+       CASE
+           WHEN k >= 2 THEN 'kept'
+           WHEN k = 1 THEN 'boundary_k1'
+           WHEN k = 0 THEN 'out_of_scope'
+       END,
+       k,
+       prompt_id,
+       draw_seed,
+       drawn_at
+FROM review_sample
+WHERE k IS NOT NULL
 """
 
 CREATE_REVIEW_SAMPLE_LABELS = """
@@ -892,3 +923,69 @@ def _migration_10_add_review_sample_tables(conn: sqlite3.Connection) -> None:
     conn.execute(CREATE_REVIEW_SAMPLE)
     conn.execute(CREATE_REVIEW_SAMPLE_LABELS)
     conn.execute(CREATE_REVIEW_SAMPLE_CONSENSUS)
+
+
+@register_migration(11, "widen_review_sample_strata")
+def _migration_11_widen_review_sample_strata(conn: sqlite3.Connection) -> None:
+    """Widen ``review_sample.stratum`` to the amended k-rule strata (schema v11).
+
+    The Decision-15 k-rule was amended (2026-12-16) so a paper is kept when
+    ``k >= 2`` (was ``k >= 3``). The strata the review sample is drawn from are
+    re-baselined accordingly: ``kept`` now covers ``k >= 2``, the new boundary
+    is ``k = 1`` (``boundary_k1``), and ``out_of_scope`` is ``k = 0``. The v10
+    CHECK only allowed ``('kept', 'boundary_k2', 'out_of_scope')``.
+
+    SQLite cannot ALTER a CHECK constraint, so the table is rebuilt: create
+    ``review_sample_new`` with the identical column list/order, PK, and FK but
+    the widened CHECK (``'kept'`` / ``'boundary_k1'`` / ``'out_of_scope'``),
+    copy every row re-deriving ``stratum`` from the stored k-value (``k >= 2``
+    -> ``kept``, ``k = 1`` -> ``boundary_k1``, ``k = 0`` -> ``out_of_scope``;
+    a NULL k — impossible per the schema — is skipped and counted), drop the
+    old table, and rename the new one back to ``review_sample``. Any index that
+    existed on the old table is re-created on the new one (the current schema
+    has none). The ``review_sample_labels`` / ``review_sample_consensus``
+    tables are untouched: their FKs target ``review_sample(paper_id)``, which
+    survives the rename.
+
+    Idempotent: the rebuild runs only when the stored DDL still carries the
+    old ``boundary_k2`` constraint, so re-applying over an already-widened
+    table is a no-op (and the applier skips already-recorded versions).
+    """
+    if not table_exists(conn, "review_sample"):
+        # Fresh databases already get the widened table from create_schema
+        # (CREATE_REVIEW_SAMPLE carries the widened CHECK); nothing to do.
+        return
+    sql = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='review_sample'"
+    ).fetchone()[0]
+    if "boundary_k2" not in sql:
+        # Already widened (or never built on the v10 CHECK); no-op.
+        return
+
+    # Re-create any index that existed on the old table (none in the current
+    # schema, but keep the rebuild faithful if one is ever added).
+    old_indexes = conn.execute(
+        "SELECT name, sql FROM sqlite_master "
+        "WHERE type='index' AND tbl_name='review_sample' AND sql IS NOT NULL"
+    ).fetchall()
+
+    conn.execute(_CREATE_REVIEW_SAMPLE_WIDENED)
+    conn.execute(_REVIEW_SAMPLE_REMAP_INSERT)
+
+    skipped = conn.execute(
+        "SELECT COUNT(*) FROM review_sample WHERE k IS NULL"
+    ).fetchone()[0]
+    if skipped:
+        print(
+            f"[migration v11] skipped {skipped} review_sample row(s) with NULL k"
+        )
+
+    conn.execute("DROP TABLE review_sample")
+    conn.execute("ALTER TABLE review_sample_new RENAME TO review_sample")
+
+    # After the drop + rename, the (rebuilt) table is named ``review_sample``
+    # again, so the original index DDL (which references ``review_sample``)
+    # re-creates each index on the rebuilt table unchanged.
+    for name, index_sql in old_indexes:
+        conn.execute(index_sql)
+    conn.commit()

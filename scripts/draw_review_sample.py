@@ -1,14 +1,16 @@
 """Draw the stratified human-review sample (RQ0 reference standard, TASK-035).
 
 Implements the pre-registered RQ0 protocol in ``docs/review_sample_protocol.md``
-(locked design, user-approved 2026-12-15):
+(locked design 2026-12-15; strata re-baselined under the amended k-rule
+2026-12-16, TASK-035 S9b2):
 
 - Strata are defined by the p1 ensemble k-value (``llm_consensus``,
-  ``prompt_id='p1'``): ``kept`` (k >= 3, fully sampled), ``boundary_k2``
-  (k = 2, fully sampled), ``out_of_scope`` (k <= 1, SRS of ``n_o``).
+  ``prompt_id='p1'``) under the AMENDED k-rule (kept <=> k >= 2):
+  ``kept`` (k >= 2, fully sampled), ``boundary_k1`` (k = 1, fully sampled),
+  ``out_of_scope`` (k = 0, SRS of ``n_o``).
 - The 50-paper gold (``ground_truth_consensus``) is FROZEN to baseline
-  threshold tuning and EXCLUDED from the pool (user direction 2026-12-15);
-  gold integrity is hard-verified before any write.
+  threshold tuning and EXCLUDED from the pool (Decision 21); gold integrity is
+  hard-verified before any write.
 - The O-stratum draw is a SEEDED PERMUTATION (``random.Random(seed)``
   shuffle of the sorted O pool, first ``n_o`` taken) so a later up-tier
   (larger ``n_o``) is a simple extension of the same draw, never a re-draw.
@@ -19,10 +21,15 @@ Implements the pre-registered RQ0 protocol in ``docs/review_sample_protocol.md``
   ensemble label) lives in the committed manifest JSON, held by the analyst
   only.
 
+Re-baselining (deliberate FULL REPLACEMENT): under the amended k-rule the
+strata moved, so this draw REPLACES the drawn prompt's ``review_sample`` rows
+wholesale rather than upserting. No human labels have been ingested yet, so
+the replacement loses nothing; the old rows' provenance lives in git history.
+
 Read discipline: ALL database reads go through a read-only connection
 (``sqlite3.connect("file:<db>?mode=ro", uri=True)``). The single write is the
-``review_sample`` upsert, performed on a normal read-write connection ONLY
-after every invariant passes, following the repo's normal migration path
+``review_sample`` full replacement, performed on a normal read-write connection
+ONLY after every invariant passes, following the repo's normal migration path
 (``src.db_schema.ensure_schema``). ``--dry-run`` runs the full check + draw +
 artifact write but performs no database write.
 
@@ -71,18 +78,26 @@ GOLD_CLASS_COUNTS: dict[str, int] = {
 #: Locked p1 consensus expectation (verified corpus-wide before any draw).
 P1_EXPECTED_COMPLETE = 4992
 P1_EXPECTED_K_TALLY: dict[str, int] = {
-    "kept": 51,     # k >= 3
-    "k2": 17,       # boundary
     "k0": 4808,
     "k1": 116,
+    "k2": 17,
+    "k3": 6,
+    "k4": 7,
+    "k5": 38,
 }
 
-#: Locked pool total after gold exclusion (K_pool + B_pool + O_pool).
+#: Locked pool total after gold exclusion (K2_pool + B1_pool + O_pool).
 POOL_TOTAL_EXPECTED = 4942
 
-#: Reviewer-visible stratum names (``review_sample.stratum`` CHECK values).
+#: Locked corpus stratum counts under the amended k-rule (derived from the
+#: locked p1 k-tally): K2 = k >= 2, B1 = k == 1, O = k == 0.
+K2_CORPUS = sum(P1_EXPECTED_K_TALLY[k] for k in ("k2", "k3", "k4", "k5"))
+B1_CORPUS = P1_EXPECTED_K_TALLY["k1"]
+O_CORPUS = P1_EXPECTED_K_TALLY["k0"]
+
+#: Reviewer-visible stratum names (``review_sample.stratum`` CHECK values, v11).
 STRATUM_KEPT = "kept"
-STRATUM_BOUNDARY = "boundary_k2"
+STRATUM_BOUNDARY = "boundary_k1"
 STRATUM_OUT = "out_of_scope"
 
 
@@ -95,6 +110,15 @@ def open_readonly(db_path: Path) -> sqlite3.Connection:
 
 def _fail(message: str) -> None:
     raise RuntimeError(f"review-sample draw invariant violated: {message}")
+
+
+def _stratum_for_k(k: int) -> str:
+    """Internal pool key for a p1 k-value under the amended rule."""
+    if k >= 2:
+        return "K2"
+    if k == 1:
+        return "B1"
+    return "O"
 
 
 def verify_gold_integrity(conn: sqlite3.Connection) -> dict[str, int]:
@@ -126,21 +150,22 @@ def verify_gold_integrity(conn: sqlite3.Connection) -> dict[str, int]:
 
 
 def verify_p1_consensus(conn: sqlite3.Connection, prompt_id: str) -> None:
-    """Hard-fail unless the p1 consensus is complete with the locked k-tally."""
+    """Hard-fail unless the p1 consensus is complete with the locked k-tally.
+
+    The per-k tally is a rule-independent assertion (it counts k = 0..5
+    directly, never the resolved label), so it holds regardless of which
+    k-rule the ``consensus_label`` column was stored under.
+    """
     row = conn.execute(
         """
         SELECT COUNT(*),
                SUM(n_total = 5),
-               SUM(consensus_label = 'incomplete'),
-               SUM(consensus_label = 'kept'),
-               SUM(consensus_label = 'out-of-scope' AND k = 2),
-               SUM(consensus_label = 'out-of-scope' AND k = 0),
-               SUM(consensus_label = 'out-of-scope' AND k = 1)
+               SUM(consensus_label = 'incomplete')
         FROM llm_consensus WHERE prompt_id = ?
         """,
         (prompt_id,),
     ).fetchone()
-    total, complete, incomplete, kept, k2, k0, k1 = (int(x or 0) for x in row)
+    total, complete, incomplete = (int(x or 0) for x in row)
     if total != P1_EXPECTED_COMPLETE:
         _fail(
             f"{prompt_id} consensus rows {total} != expected "
@@ -151,11 +176,18 @@ def verify_p1_consensus(conn: sqlite3.Connection, prompt_id: str) -> None:
             f"{prompt_id} consensus has {total - complete} incomplete row(s); "
             f"expected 0 of {total}"
         )
-    tally = {"kept": kept, "k2": k2, "k0": k0, "k1": k1}
+    tally = {
+        f"k{k}": count
+        for k, count in conn.execute(
+            "SELECT k, COUNT(*) FROM llm_consensus "
+            "WHERE prompt_id = ? AND k IS NOT NULL GROUP BY k",
+            (prompt_id,),
+        )
+    }
     for key, expected in P1_EXPECTED_K_TALLY.items():
-        if tally[key] != expected:
+        if tally.get(key, 0) != expected:
             _fail(
-                f"{prompt_id} k-tally {key} = {tally[key]} != expected "
+                f"{prompt_id} k-tally {key} = {tally.get(key, 0)} != expected "
                 f"{expected} (tally: {tally})"
             )
 
@@ -192,48 +224,49 @@ def compute_pools(
     prompt_id: str,
     gold_ids: set[int],
 ) -> dict[str, list[int]]:
-    """Partition the post-gold-exclusion pool into the three strata.
+    """Partition the post-gold-exclusion pool into the three amended strata.
 
-    Returns ``{'K': [...], 'B': [...], 'O': [...]}`` with paper id lists in
-    ascending order. Hard-fails if any pool size deviates from the locked
-    ``corpus - gold`` arithmetic or if the pool total is not 4942.
+    Returns ``{'K2': [...], 'B1': [...], 'O': [...]}`` with paper id lists in
+    ascending order: K2 = k >= 2 (amended 'kept'), B1 = k == 1 (the new
+    boundary), O = k == 0. Hard-fails if the corpus stratum counts deviate
+    from the locked tally, if any pool size deviates from the
+    corpus-minus-gold arithmetic, or if the pool total is not 4942.
     """
-    pools: dict[str, list[int]] = {"K": [], "B": [], "O": []}
-    for pid, label, k in conn.execute(
+    pools: dict[str, list[int]] = {"K2": [], "B1": [], "O": []}
+    corpus = {"K2": 0, "B1": 0, "O": 0}
+    gold = {"K2": 0, "B1": 0, "O": 0}
+    for pid, k in conn.execute(
         """
-        SELECT paper_id, consensus_label, k
+        SELECT paper_id, k
         FROM llm_consensus
-        WHERE prompt_id = ? AND consensus_label != 'incomplete'
+        WHERE prompt_id = ? AND k IS NOT NULL
         ORDER BY paper_id
         """,
         (prompt_id,),
     ):
+        s = _stratum_for_k(k)
+        corpus[s] += 1
         if pid in gold_ids:
-            continue
-        if label == "kept":
-            pools["K"].append(pid)
-        elif k == 2:
-            pools["B"].append(pid)
+            gold[s] += 1
         else:
-            pools["O"].append(pid)
-    expected = {
-        "K": P1_EXPECTED_K_TALLY["kept"],
-        "B": P1_EXPECTED_K_TALLY["k2"],
-        "O": P1_EXPECTED_K_TALLY["k0"] + P1_EXPECTED_K_TALLY["k1"],
-    }
-    for key, pool in pools.items():
-        gold_in = expected[key] - len(pool)
-        if gold_in < 0:
-            _fail(f"pool {key}: more non-gold rows than the locked corpus count")
-        if len(pool) != expected[key] - gold_in:
+            pools[s].append(pid)
+
+    locked_corpus = {"K2": K2_CORPUS, "B1": B1_CORPUS, "O": O_CORPUS}
+    for key in ("K2", "B1", "O"):
+        if corpus[key] != locked_corpus[key]:
             _fail(
-                f"pool {key} has {len(pool)} rows, expected "
-                f"{expected[key]} minus {gold_in} gold"
+                f"{prompt_id} corpus {key} count {corpus[key]} != locked "
+                f"{locked_corpus[key]}"
+            )
+        expected_pool = locked_corpus[key] - gold[key]
+        if len(pools[key]) != expected_pool:
+            _fail(
+                f"pool {key} has {len(pools[key])} rows, expected "
+                f"{expected_pool} (corpus {locked_corpus[key]} - gold {gold[key]})"
             )
     if sum(len(p) for p in pools.values()) != POOL_TOTAL_EXPECTED:
         _fail(
-            f"pool total "
-            f"{sum(len(p) for p in pools.values())} != expected "
+            f"pool total {sum(len(p) for p in pools.values())} != expected "
             f"{POOL_TOTAL_EXPECTED}"
         )
     return pools
@@ -296,7 +329,7 @@ def build_manifest(
     downstream write can happen.
 
     Args:
-        conn: Read-only database connection (migrated schema, v10).
+        conn: Read-only database connection (migrated schema, v11).
         n_o: Number of papers to SRS-draw from the O stratum.
         seed: RNG seed for both the O-stratum permutation and the
             blinded row-index shuffle (one seeded stream).
@@ -312,11 +345,11 @@ def build_manifest(
 
     drawn_o, rng = _draw_o_stratum(pools["O"], n_o, seed)
     drawn = (
-        [(pid, STRATUM_KEPT) for pid in pools["K"]]
-        + [(pid, STRATUM_BOUNDARY) for pid in pools["B"]]
+        [(pid, STRATUM_KEPT) for pid in pools["K2"]]
+        + [(pid, STRATUM_BOUNDARY) for pid in pools["B1"]]
         + [(pid, STRATUM_OUT) for pid in drawn_o]
     )
-    if len(drawn) != len(pools["K"]) + len(pools["B"]) + n_o:
+    if len(drawn) != len(pools["K2"]) + len(pools["B1"]) + n_o:
         _fail("post-draw sample size mismatch")
     if set(pid for pid, _ in drawn) & gold_ids:
         _fail("drawn sample is not disjoint from the gold set")
@@ -328,6 +361,21 @@ def build_manifest(
             (prompt_id,),
         )
     }
+    # Post-draw strata membership invariant: each drawn paper's stratum must
+    # match its p1 k-value under the amended rule (kept <=> k >= 2).
+    for pid, stratum in drawn:
+        k = k_of.get(pid)
+        expected = (
+            STRATUM_KEPT if (k is not None and k >= 2)
+            else STRATUM_BOUNDARY if k == 1
+            else STRATUM_OUT
+        )
+        if stratum != expected:
+            _fail(
+                f"stratum {stratum!r} for paper {pid} does not match "
+                f"amended-rule k={k}"
+            )
+
     votes = _load_p1_votes(conn, {pid for pid, _ in drawn}, prompt_id)
 
     # Same seeded stream as the O-permutation: the row-index shuffle is the
@@ -359,21 +407,20 @@ def build_manifest(
         "tier_target_halfwidth": 0.05,
         "planning_error_rate": 0.10,
         "z": 1.96,
+        "w_o": O_CORPUS / P1_EXPECTED_COMPLETE,
         "corpus_strata": {
-            "kept": P1_EXPECTED_K_TALLY["kept"],
-            "k2": P1_EXPECTED_K_TALLY["k2"],
-            "k_le1": P1_EXPECTED_K_TALLY["k0"] + P1_EXPECTED_K_TALLY["k1"],
-            "k0": P1_EXPECTED_K_TALLY["k0"],
-            "k1": P1_EXPECTED_K_TALLY["k1"],
+            "kept_k_ge_2": K2_CORPUS,
+            "k1": B1_CORPUS,
+            "k0": O_CORPUS,
             "complete": P1_EXPECTED_COMPLETE,
         },
-        "gold_excluded": GOLD_SIZE_EXPECTED,
-        "pools": {
-            "K": len(pools["K"]),
-            "B": len(pools["B"]),
-            "O": len(pools["O"]),
+        "strata": {
+            STRATUM_KEPT: len(pools["K2"]),
+            STRATUM_BOUNDARY: len(pools["B1"]),
+            STRATUM_OUT: len(pools["O"]),
         },
         "sample_size": len(entries),
+        "gold_excluded": GOLD_SIZE_EXPECTED,
         "gold_class_counts": gold_class_counts,
         "drawn_at": drawn_at
         or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -402,43 +449,48 @@ def render_blinded_csv(manifest: dict, conn: sqlite3.Connection) -> str:
     return buffer.getvalue()
 
 
-def upsert_review_sample(conn: sqlite3.Connection, manifest: dict) -> int:
-    """Upsert the drawn rows into ``review_sample`` (the single write).
+def replace_review_sample(conn: sqlite3.Connection, manifest: dict) -> int:
+    """FULL REPLACEMENT of the drawn prompt's ``review_sample`` rows.
 
-    Must run on a read-write connection whose schema is at least v10.
-    Returns the number of rows written.
+    This is a deliberate re-baselining (TASK-035 S9b2): under the amended
+    k-rule (kept <=> k >= 2) the strata moved, so the prior sample is
+    superseded wholesale rather than upserted. Within this single write the
+    existing rows for the manifest's ``prompt_id`` are deleted and the newly
+    drawn set is inserted. No human labels have been ingested yet, so the
+    replacement loses nothing; the old rows' provenance lives in git history
+    (the prior manifest/CSV are the superseded artifacts).
+
+    Must run on a read-write connection whose schema is at least v11.
+    Returns the number of rows inserted.
     """
     if not table_exists(conn, "review_sample"):
         raise RuntimeError(
-            "review_sample table missing; ensure_schema (v10) must be "
-            "applied before the upsert"
+            "review_sample table missing; ensure_schema (v11) must be "
+            "applied before the replacement"
         )
+    prompt_id = manifest["prompt_id"]
     drawn_at = manifest["drawn_at"]
+    rows = [
+        (
+            entry["paper_id"],
+            entry["stratum"],
+            entry["k"],
+            prompt_id,
+            manifest["seed"],
+            drawn_at,
+        )
+        for entry in manifest["entries"]
+    ]
+    conn.execute("DELETE FROM review_sample WHERE prompt_id = ?", (prompt_id,))
     conn.executemany(
         """
         INSERT INTO review_sample
             (paper_id, stratum, k, prompt_id, draw_seed, drawn_at)
         VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(paper_id) DO UPDATE SET
-            stratum = excluded.stratum,
-            k = excluded.k,
-            prompt_id = excluded.prompt_id,
-            draw_seed = excluded.draw_seed,
-            drawn_at = excluded.drawn_at
         """,
-        [
-            (
-                entry["paper_id"],
-                entry["stratum"],
-                entry["k"],
-                manifest["prompt_id"],
-                manifest["seed"],
-                drawn_at,
-            )
-            for entry in manifest["entries"]
-        ],
+        rows,
     )
-    return len(manifest["entries"])
+    return len(rows)
 
 
 def write_artifacts(
@@ -466,16 +518,23 @@ def _print_summary(manifest: dict, dry_run: bool) -> None:
         f"{manifest['gold_excluded']})"
     )
     print(
-        "[review-sample] pools (post-gold): K={} B={} O={} (total {})"
-        .format(manifest["pools"]["K"], manifest["pools"]["B"],
-                manifest["pools"]["O"], sum(manifest["pools"].values()))
+        "[review-sample] pools (post-gold): kept={} boundary_k1={} "
+        "out_of_scope={} (total {})"
+        .format(
+            manifest["strata"][STRATUM_KEPT],
+            manifest["strata"][STRATUM_BOUNDARY],
+            manifest["strata"][STRATUM_OUT],
+            sum(manifest["strata"].values()),
+        )
     )
     print(
-        "[review-sample] drawn n_o={} from O; sample size {} = kept {} + "
-        "boundary_k2 {} + out_of_scope {}; seed {}"
-        .format(manifest["n_o"], manifest["sample_size"],
-                strata[STRATUM_KEPT], strata[STRATUM_BOUNDARY],
-                strata[STRATUM_OUT], manifest["seed"])
+        "[review-sample] drawn n_o={} from out_of_scope; sample size {} = "
+        "kept {} + boundary_k1 {} + out_of_scope {}; seed {}"
+        .format(
+            manifest["n_o"], manifest["sample_size"],
+            strata[STRATUM_KEPT], strata[STRATUM_BOUNDARY],
+            strata[STRATUM_OUT], manifest["seed"],
+        )
     )
     if dry_run:
         print("[review-sample] DRY RUN: no database write performed")
@@ -497,7 +556,7 @@ def main(argv: list[str] | None = None) -> int:
                         "(default: 42)")
     parser.add_argument("--dry-run", action="store_true",
                         help="run all checks, draw, and artifact writes, but "
-                        "skip the review_sample upsert")
+                        "skip the review_sample replacement")
     args = parser.parse_args(argv)
 
     db_path = Path(args.db)
@@ -513,17 +572,23 @@ def main(argv: list[str] | None = None) -> int:
 
     _print_summary(manifest, args.dry_run)
 
-    # 2. The single database write: v10-migrated rw connection, then upsert.
-    #    Runs BEFORE the artifacts so a failed upsert leaves nothing behind.
+    # 2. The single database write: v11-migrated rw connection, then the
+    #    full replacement. Runs BEFORE the artifacts so a failed write leaves
+    #    nothing behind.
     if not args.dry_run:
         try:
             with get_connection(db_path) as rw_conn:
                 ensure_schema(rw_conn)
-                written = upsert_review_sample(rw_conn, manifest)
+                written = replace_review_sample(rw_conn, manifest)
         except Exception as exc:
-            print(f"[error] review_sample upsert failed: {exc}", file=sys.stderr)
+            print(
+                f"[error] review_sample replacement failed: {exc}",
+                file=sys.stderr,
+            )
             return 1
-        print(f"[written] {db_path}: review_sample upserted ({written} rows)")
+        print(
+            f"[written] {db_path}: review_sample replaced ({written} rows)"
+        )
 
     # 3. Artifacts (manifest JSON, then blinded CSV).
     manifest_path, csv_path = write_artifacts(manifest, blinded_csv, out_dir)

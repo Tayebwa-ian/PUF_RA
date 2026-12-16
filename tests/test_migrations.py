@@ -272,7 +272,7 @@ def test_migration_7_registered_in_order():
     v7 = [(version, name) for (version, name, _) in MIGRATIONS if version == 7]
     assert v7 == [(7, "add_evals_call_provenance")]
     versions = sorted(version for (version, _, _) in MIGRATIONS)
-    assert versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    assert versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 
 
 # ---------------------------------------------------------------------------
@@ -757,4 +757,263 @@ def test_v10_does_not_modify_gold_ground_truth_tables():
         cols = [r[1] for r in conn.execute(f"PRAGMA table_info({name})")]
         assert len(cols) == len(set(cols))
     assert 10 in get_applied_versions(conn)
+    conn.close()
+
+
+# ---------------------------------------------------------------------------
+# v11: widen_review_sample_strata
+# ---------------------------------------------------------------------------
+
+def _v11_up():
+    """Fetch the v11 up function from the migration registry."""
+    return [up for (version, _, up) in MIGRATIONS if version == 11][0]
+
+
+def _make_v10_review_sample_db(rows) -> sqlite3.Connection:
+    """Simulated v10 DB: ``review_sample`` with the old ``boundary_k2`` CHECK.
+
+    ``rows`` is an iterable of ``(paper_id, stratum, k, draw_seed)``. Only the
+    minimal tables the v11 up function touches (``papers`` + the v10
+    ``review_sample``) are created, so the rebuild can be exercised in
+    isolation without the full migration chain.
+    """
+    conn = sqlite3.connect(":memory:")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute(
+        """
+        CREATE TABLE papers (
+            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            authors TEXT NOT NULL,
+            year INTEGER NOT NULL,
+            abstract TEXT NOT NULL,
+            publication_title TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE review_sample (
+            paper_id INTEGER NOT NULL PRIMARY KEY,
+            stratum TEXT NOT NULL
+                CHECK (stratum IN ('kept', 'boundary_k2', 'out_of_scope')),
+            k INTEGER,
+            prompt_id TEXT NOT NULL,
+            draw_seed INTEGER NOT NULL,
+            drawn_at TEXT NOT NULL DEFAULT current_timestamp,
+            FOREIGN KEY (paper_id) REFERENCES papers(id) ON DELETE CASCADE
+        )
+        """
+    )
+    for pid, stratum, k, seed in rows:
+        conn.execute(
+            "INSERT INTO papers (id, title, authors, year, abstract, "
+            "publication_title) VALUES (?, 'Paper', 'A. Author', 2020, "
+            "'Abstract', 'J. PUF')",
+            (pid,),
+        )
+        conn.execute(
+            "INSERT INTO review_sample (paper_id, stratum, k, prompt_id, "
+            "draw_seed) VALUES (?, ?, ?, 'p1', ?)",
+            (pid, stratum, k, seed),
+        )
+    conn.commit()
+    return conn
+
+
+def test_v11_widens_check_and_remaps_strata_by_stored_k():
+    # Under v10 the boundary is k = 2 ('boundary_k2'); after the amended
+    # k-rule (kept <=> k >= 2) the same stored k-values map to the new strata:
+    #   boundary_k2, k=2 -> kept ; boundary_k2, k=1 -> boundary_k1
+    #   out_of_scope, k=0 -> out_of_scope ; kept, k=4 -> kept
+    conn = _make_v10_review_sample_db(
+        [
+            (1, "boundary_k2", 2, 42),
+            (2, "boundary_k2", 1, 42),
+            (3, "out_of_scope", 0, 42),
+            (4, "kept", 4, 42),
+        ]
+    )
+    _v11_up()(conn)
+
+    sql = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='review_sample'"
+    ).fetchone()[0]
+    # The widened CHECK is present and the old stratum is gone.
+    assert "'boundary_k1'" in sql
+    assert "'kept'" in sql
+    assert "'out_of_scope'" in sql
+    assert "boundary_k2" not in sql
+
+    remapped = {
+        pid: stratum
+        for pid, stratum in conn.execute(
+            "SELECT paper_id, stratum FROM review_sample ORDER BY paper_id"
+        )
+    }
+    assert remapped == {1: "kept", 2: "boundary_k1", 3: "out_of_scope", 4: "kept"}
+    # k / prompt_id / draw_seed are carried through unchanged.
+    carried = conn.execute(
+        "SELECT k, prompt_id, draw_seed FROM review_sample WHERE paper_id = 2"
+    ).fetchone()
+    assert carried == (1, "p1", 42)
+    conn.close()
+
+
+def test_v11_idempotent_noop_when_already_widened():
+    conn = _make_v10_review_sample_db([(1, "boundary_k2", 2, 42)])
+    _v11_up()(conn)
+    sql_after_first = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='review_sample'"
+    ).fetchone()[0]
+    count_after_first = conn.execute(
+        "SELECT COUNT(*) FROM review_sample"
+    ).fetchone()[0]
+    # Second application: the stored DDL no longer carries 'boundary_k2', so
+    # the rebuild is skipped and the schema is left byte-identical.
+    _v11_up()(conn)
+    assert (
+        conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='review_sample'"
+        ).fetchone()[0]
+        == sql_after_first
+    )
+    assert conn.execute("SELECT COUNT(*) FROM review_sample").fetchone()[0] == count_after_first
+    assert conn.execute("SELECT stratum FROM review_sample").fetchone()[0] == "kept"
+    conn.close()
+
+    # A fresh (already-widened) table is a no-op: create_schema now carries the
+    # widened CHECK, so applying v11 over it must not rebuild or drop anything.
+    fresh = sqlite3.connect(":memory:")
+    create_schema(fresh)
+    fresh.execute(
+        "INSERT INTO papers (title, authors, year, abstract, publication_title) "
+        "VALUES ('P', 'A', 2020, 'Ab', 'J')"
+    )
+    pid = fresh.execute("SELECT id FROM papers").fetchone()[0]
+    fresh.execute(
+        "INSERT INTO review_sample (paper_id, stratum, k, prompt_id, draw_seed) "
+        "VALUES (?, 'boundary_k1', 1, 'p1', 42)",
+        (pid,),
+    )
+    fresh.commit()
+    _v11_up()(fresh)
+    assert fresh.execute(
+        "SELECT stratum FROM review_sample WHERE paper_id = ?",
+        (pid,),
+    ).fetchone()[0] == "boundary_k1"
+    fresh.close()
+
+
+def test_v11_check_rejects_boundary_k2_and_accepts_boundary_k1():
+    conn = _make_v10_review_sample_db([(1, "kept", 3, 42)])
+    _v11_up()(conn)
+    # Two more papers so both test inserts have valid FK targets and the
+    # reject below can only fail on the widened CHECK, not the FK.
+    conn.executemany(
+        "INSERT INTO papers (id, title, authors, year, abstract, publication_title) "
+        "VALUES (?, 'Paper', 'A. Author', 2020, 'Abstract', 'J. PUF')",
+        [(11,), (12,)],
+    )
+    conn.commit()
+    # The old boundary stratum is now rejected by the widened CHECK...
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO review_sample (paper_id, stratum, k, prompt_id, draw_seed) "
+            "VALUES (?, 'boundary_k2', 2, 'p1', 42)",
+            (11,),
+        )
+    # ...and the new boundary stratum is accepted.
+    conn.execute(
+        "INSERT INTO review_sample (paper_id, stratum, k, prompt_id, draw_seed) "
+        "VALUES (?, 'boundary_k1', 1, 'p1', 42)",
+        (12,),
+    )
+    conn.commit()
+    # 1 original row (remapped to 'kept') + 1 accepted 'boundary_k1' insert.
+    assert conn.execute("SELECT COUNT(*) FROM review_sample").fetchone()[0] == 2
+    conn.close()
+
+
+def test_v11_skips_null_k_rows_defensively():
+    # k is nullable in the schema; a NULL-k row cannot be remapped, so v11 must
+    # skip it (and drop it) rather than raise on the NOT NULL stratum.
+    conn = _make_v10_review_sample_db(
+        [
+            (1, "kept", None, 42),
+            (2, "out_of_scope", 0, 42),
+        ]
+    )
+    _v11_up()(conn)
+    remaining = conn.execute(
+        "SELECT paper_id, stratum FROM review_sample ORDER BY paper_id"
+    ).fetchall()
+    assert remaining == [(2, "out_of_scope")]
+    conn.close()
+
+
+def test_v11_does_not_modify_gold_ground_truth_tables():
+    conn = _make_v10_review_sample_db([(1, "boundary_k2", 2, 42)])
+    # Add the gold tables (v10 schema) and a couple of rows so the no-touch
+    # guarantee is observable.
+    conn.execute(
+        """
+        CREATE TABLE ground_truth (
+            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            paper_id INTEGER NOT NULL,
+            annotator_id TEXT NOT NULL,
+            label TEXT NOT NULL
+                CHECK (label IN ('in-scope', 'out-of-scope', 'hybrid')),
+            confidence REAL,
+            rationale TEXT,
+            created_at TEXT NOT NULL DEFAULT current_timestamp,
+            UNIQUE (paper_id, annotator_id),
+            FOREIGN KEY (paper_id) REFERENCES papers(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE ground_truth_consensus (
+            paper_id INTEGER NOT NULL PRIMARY KEY,
+            consensus_label TEXT NOT NULL
+                CHECK (consensus_label IN ('in-scope', 'out-of-scope', 'hybrid', 'disagree')),
+            n_annotators INTEGER NOT NULL,
+            n_agree INTEGER NOT NULL,
+            method TEXT,
+            notes TEXT,
+            created_at TEXT NOT NULL DEFAULT current_timestamp,
+            FOREIGN KEY (paper_id) REFERENCES papers(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        "INSERT INTO ground_truth (paper_id, annotator_id, label) VALUES (1, 'A', 'in-scope')"
+    )
+    conn.execute(
+        "INSERT INTO ground_truth_consensus (paper_id, consensus_label, n_annotators, n_agree) "
+        "VALUES (1, 'in-scope', 2, 2)"
+    )
+    conn.commit()
+
+    gold_before = {
+        name: conn.execute(
+            "SELECT sql FROM sqlite_master WHERE name = ?", (name,)
+        ).fetchone()[0]
+        for name in ("ground_truth", "ground_truth_consensus")
+    }
+    _v11_up()(conn)
+
+    for name, sql in gold_before.items():
+        assert (
+            conn.execute(
+                "SELECT sql FROM sqlite_master WHERE name = ?", (name,)
+            ).fetchone()[0]
+            == sql
+        )
+    # The gold rows and the review_sample row both survive the rebuild.
+    assert conn.execute("SELECT COUNT(*) FROM ground_truth").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM ground_truth_consensus").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM review_sample").fetchone()[0] == 1
+    assert conn.execute("SELECT stratum FROM review_sample").fetchone()[0] == "kept"
     conn.close()

@@ -54,7 +54,7 @@ def _migration_1_add_papers_notes_column(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE papers ADD COLUMN notes TEXT;")
 ```
 
-## Migration history (v1-v10)
+## Migration history (v1-v11)
 
 | Version | Name | Adds |
 |---|---|---|
@@ -68,6 +68,7 @@ def _migration_1_add_papers_notes_column(conn: sqlite3.Connection) -> None:
 | 8 | `add_topic_embeddings` | `topic_embeddings` table (cached topic vector for the embedding baseline) |
 | 9 | `add_llm_consensus_tables` | `llm_consensus_votes`, `llm_consensus` tables (Decision 15 LLM-consensus labeling) |
 | 10 | `add_review_sample_tables` | `review_sample`, `review_sample_labels`, `review_sample_consensus` tables (stratified human-review sample, RQ0 reference standard) |
+| 11 | `widen_review_sample_strata` | Rebuilds `review_sample` with the widened stratum CHECK (`'kept'`/`'boundary_k1'`/`'out_of_scope'`), re-deriving each row's stratum from its stored k-value (k ≥ 2 → kept, k = 1 → boundary_k1, k = 0 → out_of_scope). Strata re-baselining under the amended k-rule (2026-12-16); idempotent (no-op once the widened CHECK is present) |
 
 ## Migrating from v1 to v2 Schema (Legacy Migration)
 

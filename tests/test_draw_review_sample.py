@@ -1,14 +1,18 @@
-"""Tests for scripts/draw_review_sample (RQ0 stratified draw, TASK-035).
+"""Tests for scripts/draw_review_sample (RQ0 stratified draw, TASK-035 S9b2).
 
 Builds small synthetic in-memory databases (papers, eval_runs + evals for
-the 5 raters at p1, llm_consensus rows at p1 with a controlled k-tally,
-ground_truth_consensus with a controlled gold subset) and exercises the
-pure functions: stratum membership, gold disjointness, determinism,
-nestability, and the hard-fail invariants. No network, no results.db.
+the 5 raters at p1, llm_consensus rows at p1 with the locked amended k-tally,
+ground_truth_consensus with a controlled gold subset) and exercises the pure
+functions: stratum membership under the AMENDED k-rule (kept <=> k >= 2,
+boundary_k1 <=> k = 1, out_of_scope <=> k = 0), gold disjointness,
+determinism, nestability, and the hard-fail invariants. No network, no
+results.db.
 """
 
 from __future__ import annotations
 
+import csv
+import io
 import sqlite3
 import sys
 from pathlib import Path
@@ -49,7 +53,12 @@ from src.db_schema import (  # noqa: E402
 # ---------------------------------------------------------------------------
 
 def _k_rule(votes: list[str]) -> tuple[int, int, int, int, str]:
-    """(n_in, n_hybrid, n_out, n_total, (k, label)) for 5 or fewer votes."""
+    """(n_in, n_hybrid, n_out, n_total, (k, label)) for 5 or fewer votes.
+
+    The label follows the AMENDED k-rule (kept <=> k >= 2); the draw logic
+    reads k directly and never the label, but the stored label must satisfy
+    the ``llm_consensus`` CHECK.
+    """
     n_in = votes.count("in-scope")
     n_hybrid = votes.count("hybrid")
     n_out = votes.count("out-of-scope")
@@ -57,7 +66,7 @@ def _k_rule(votes: list[str]) -> tuple[int, int, int, int, str]:
     k = n_in + n_hybrid
     if n_total != 5:
         return n_in, n_hybrid, n_out, n_total, "incomplete"
-    label = "kept" if k >= 3 else "out-of-scope"
+    label = "kept" if k >= 2 else "out-of-scope"
     return n_in, n_hybrid, n_out, n_total, label
 
 
@@ -127,7 +136,7 @@ def _consensus_db() -> sqlite3.Connection:
     conn = sqlite3.connect(":memory:")
     create_schema(conn)
     apply_migrations(conn)
-    # v10 tables already created by create_schema; the v9 statements are a
+    # v11 tables already created by create_schema; the v9 statements are a
     # no-op guard so the builder documents which tables it depends on.
     conn.execute(CREATE_LLM_CONSENSUS_VOTES)
     conn.execute(CREATE_LLM_CONSENSUS)
@@ -169,26 +178,15 @@ def _fill_gold(conn: sqlite3.Connection, gold_specs: dict[int, str]) -> None:
 def _splits_for_locked_tally() -> list[tuple[int, int, int]]:
     """Corpus splits (pid, n_in, n_hybrid) reproducing the locked p1 tally.
 
-    kept (k>=3): 51, k2: 17, k0: 4808, k1: 116 (4992 complete rows).
+    k = 0: 4808, k = 1: 116, k = 2: 17, k = 3: 6, k = 4: 7, k = 5: 38
+    (4992 complete rows; k = n_in + n_hybrid with n_in = 0).
     """
     splits: list[tuple[int, int, int]] = []
     pid = 1
-    # k = 0: 4808 papers (all out-of-scope)
-    for _ in range(P1_EXPECTED_K_TALLY["k0"]):
-        splits.append((pid, 0, 0))
-        pid += 1
-    # k = 1: 116 papers (n_in=0, n_hybrid=1)
-    for _ in range(P1_EXPECTED_K_TALLY["k1"]):
-        splits.append((pid, 0, 1))
-        pid += 1
-    # k = 2: 17 boundary papers (n_in=0, n_hybrid=2)
-    for _ in range(P1_EXPECTED_K_TALLY["k2"]):
-        splits.append((pid, 0, 2))
-        pid += 1
-    # kept: 51 papers (n_in=2, n_hybrid=2 -> k=4)
-    for _ in range(P1_EXPECTED_K_TALLY["kept"]):
-        splits.append((pid, 2, 2))
-        pid += 1
+    for k in range(0, 6):
+        for _ in range(P1_EXPECTED_K_TALLY[f"k{k}"]):
+            splits.append((pid, 0, k))
+            pid += 1
     assert pid - 1 == P1_EXPECTED_COMPLETE
     return splits
 
@@ -197,22 +195,23 @@ def _locked_tally_db(gold_specs: dict[int, str] | None = None) -> sqlite3.Connec
     """In-memory DB with the full locked p1 tally and an optional gold subset.
 
     Gold papers are a subset of the corpus (their consensus rows count toward
-    the locked tally); the default places gold across all three strata:
-    27 kept, 0 boundary, 23 out (mirroring the real DB's gold overlap).
+    the locked tally); the default places gold across all three amended strata,
+    mirroring the real DB's gold overlap: 27 kept (k >= 2), 1 boundary_k1
+    (k = 1), 22 out_of_scope (k = 0) = 50.
     """
     conn = _consensus_db()
     if gold_specs is None:
-        # 50 gold: 27 in the kept stratum (the last 27 kept pids) + 23 in the
-        # O stratum (the first 23 out pids); the class split within those
-        # groups is 16 in-scope / 15 hybrid / 19 out-of-scope overall.
-        # k0 pids 1..4808, k1 pids 4809..4924, k2 pids 4925..4941,
-        # kept pids 4942..4992 (see _splits_for_locked_tally).
+        # pid ranges (see _splits_for_locked_tally): k=0 pids 1..4808,
+        # k=1 pids 4809..4924, k>=2 pids 4925..4992 (kept under the amended
+        # rule). Gold: 27 kept (last 27 kept pids 4966..4992), 1 boundary_k1
+        # (pid 4809), 22 out_of_scope (first 22 out pids 1..22).
         gold_specs = {}
         for i in range(27):
-            pid = 4942 + i  # 27 gold in the kept stratum
+            pid = 4966 + i  # 27 gold in the kept stratum (k >= 2)
             gold_specs[pid] = "in-scope" if i < 16 else "hybrid"
-        for i in range(23):
-            pid = 1 + i  # first 23 out pids (k=0)
+        gold_specs[4809] = "hybrid"  # 1 gold in the boundary_k1 stratum (k = 1)
+        for i in range(22):
+            pid = 1 + i  # first 22 out pids (k = 0)
             gold_specs[pid] = "out-of-scope" if i < 19 else "hybrid"
         assert len(gold_specs) == GOLD_SIZE_EXPECTED
         assert sum(1 for v in gold_specs.values() if v == "in-scope") == 16
@@ -272,7 +271,6 @@ def test_verify_p1_consensus_fails_on_incomplete_row():
     conn = _consensus_db()
     splits = _splits_for_locked_tally()
     # Force one k=0 paper to be incomplete (only 4 votes): n_total=4, k NULL.
-    # Drop the last out-of-scope vote from its first two votes.
     _fill_consensus_tables(conn, splits)
     conn.execute(
         "UPDATE llm_consensus SET n_total = 4, k = NULL, "
@@ -310,12 +308,11 @@ def test_compute_pools_split_matches_gold_overlap():
     conn = _locked_tally_db()
     gold_ids = verify_gold_in_corpus(conn, "p1")
     pools = compute_pools(conn, "p1", gold_ids)
-    # Gold overlap: 27 kept, 0 boundary, 23 out.
-    assert len(pools["K"]) == P1_EXPECTED_K_TALLY["kept"] - 27
-    assert len(pools["B"]) == P1_EXPECTED_K_TALLY["k2"] - 0
-    assert len(pools["O"]) == (
-        P1_EXPECTED_K_TALLY["k0"] + P1_EXPECTED_K_TALLY["k1"]
-    ) - 23
+    # Gold overlap: 27 kept (k>=2), 1 boundary_k1 (k=1), 22 out_of_scope (k=0).
+    assert len(pools["K2"]) == P1_EXPECTED_K_TALLY["k2"] + P1_EXPECTED_K_TALLY[
+        "k3"] + P1_EXPECTED_K_TALLY["k4"] + P1_EXPECTED_K_TALLY["k5"] - 27
+    assert len(pools["B1"]) == P1_EXPECTED_K_TALLY["k1"] - 1
+    assert len(pools["O"]) == P1_EXPECTED_K_TALLY["k0"] - 22
     assert sum(len(p) for p in pools.values()) == POOL_TOTAL_EXPECTED
     # Pools are ascending and mutually disjoint.
     for pool in pools.values():
@@ -326,39 +323,44 @@ def test_compute_pools_split_matches_gold_overlap():
 
 def test_stratum_membership_correct():
     conn = _locked_tally_db()
-    manifest = build_manifest(conn, n_o=5, seed=42, drawn_at="2026-12-15T00:00:00Z")
+    manifest = build_manifest(conn, n_o=5, seed=42, drawn_at="2026-12-16T00:00:00Z")
     pools = compute_pools(
         conn, "p1", verify_gold_in_corpus(conn, "p1")
     )
     by_pid = {e["paper_id"]: e for e in manifest["entries"]}
-    for pid in pools["K"]:
+    for pid in pools["K2"]:
         assert by_pid[pid]["stratum"] == STRATUM_KEPT
-        assert by_pid[pid]["k"] >= 3
+        assert by_pid[pid]["k"] >= 2
         assert by_pid[pid]["ensemble_label"] == "kept"
-    for pid in pools["B"]:
+    for pid in pools["B1"]:
         assert by_pid[pid]["stratum"] == STRATUM_BOUNDARY
-        assert by_pid[pid]["k"] == 2
+        assert by_pid[pid]["k"] == 1
         assert by_pid[pid]["ensemble_label"] == "out-of-scope"
-    # O stratum: exactly n_o papers, all k <= 1.
+    # O stratum: exactly n_o papers, all k == 0 (the amended out stratum).
     o_entries = [e for e in manifest["entries"] if e["stratum"] == STRATUM_OUT]
     assert len(o_entries) == 5
-    assert all(e["k"] <= 1 for e in o_entries)
+    assert all(e["k"] == 0 for e in o_entries)
+    assert all(e["ensemble_label"] == "out-of-scope" for e in o_entries)
     assert set(by_pid) == (
-        set(pools["K"]) | set(pools["B"]) | {e["paper_id"] for e in o_entries}
+        set(pools["K2"]) | set(pools["B1"]) | {e["paper_id"] for e in o_entries}
     )
     conn.close()
 
 
 def test_sample_disjoint_from_gold():
     conn = _locked_tally_db()
-    manifest = build_manifest(conn, n_o=20, seed=42, drawn_at="2026-12-15T00:00:00Z")
+    manifest = build_manifest(conn, n_o=20, seed=42, drawn_at="2026-12-16T00:00:00Z")
     gold_ids = verify_gold_in_corpus(conn, "p1")
     drawn = {e["paper_id"] for e in manifest["entries"]}
     assert drawn & gold_ids == set()
+    k2_corpus = (
+        P1_EXPECTED_K_TALLY["k2"] + P1_EXPECTED_K_TALLY["k3"]
+        + P1_EXPECTED_K_TALLY["k4"] + P1_EXPECTED_K_TALLY["k5"]
+    )
     assert manifest["sample_size"] == len(drawn) == (
-        P1_EXPECTED_K_TALLY["kept"] - 27
-        + P1_EXPECTED_K_TALLY["k2"]
-        + 20
+        k2_corpus - 27  # kept pool
+        + P1_EXPECTED_K_TALLY["k1"] - 1  # boundary_k1 pool
+        + 20  # SRS of out_of_scope
     )
     conn.close()
 
@@ -377,13 +379,13 @@ def test_determinism_two_calls_identical_excluding_drawn_at():
     # manifests (excluding drawn_at) and blinded CSVs for the same params.
     conn_a = _locked_tally_db()
     manifest_a = build_manifest(conn_a, n_o=10, seed=42,
-                                drawn_at="2026-12-15T00:00:00Z")
+                                drawn_at="2026-12-16T00:00:00Z")
     csv_a = render_blinded_csv(manifest_a, conn_a)
     conn_a.close()
 
     conn_b = _locked_tally_db()
     manifest_b = build_manifest(conn_b, n_o=10, seed=42,
-                                drawn_at="2026-12-15T00:00:00Z")
+                                drawn_at="2026-12-16T00:00:00Z")
     csv_b = render_blinded_csv(manifest_b, conn_b)
     conn_b.close()
 
@@ -400,9 +402,9 @@ def test_nestability_permutation_first_n_is_prefix_of_first_m():
     # extension of the same seeded permutation, never a re-draw.
     conn = _locked_tally_db()
     manifest_10 = build_manifest(conn, n_o=10, seed=42,
-                                 drawn_at="2026-12-15T00:00:00Z")
+                                 drawn_at="2026-12-16T00:00:00Z")
     manifest_20 = build_manifest(conn, n_o=20, seed=42,
-                                 drawn_at="2026-12-15T00:00:00Z")
+                                 drawn_at="2026-12-16T00:00:00Z")
     o10 = {e["paper_id"] for e in manifest_10["entries"]
            if e["stratum"] == STRATUM_OUT}
     o20 = {e["paper_id"] for e in manifest_20["entries"]
@@ -424,9 +426,9 @@ def test_nestability_permutation_first_n_is_prefix_of_first_m():
 def test_different_seed_changes_o_draw():
     conn = _locked_tally_db()
     m42 = build_manifest(conn, n_o=10, seed=42,
-                         drawn_at="2026-12-15T00:00:00Z")
+                         drawn_at="2026-12-16T00:00:00Z")
     m7 = build_manifest(conn, n_o=10, seed=7,
-                        drawn_at="2026-12-15T00:00:00Z")
+                        drawn_at="2026-12-16T00:00:00Z")
     o42 = {e["paper_id"] for e in m42["entries"] if e["stratum"] == STRATUM_OUT}
     o7 = {e["paper_id"] for e in m7["entries"] if e["stratum"] == STRATUM_OUT}
     assert o42 != o7
@@ -439,12 +441,10 @@ def test_different_seed_changes_o_draw():
 
 def test_n_o_larger_than_o_pool_raises():
     conn = _locked_tally_db()
-    o_pool_size = (
-        P1_EXPECTED_K_TALLY["k0"] + P1_EXPECTED_K_TALLY["k1"]
-    ) - 23  # gold overlap in O
+    o_pool_size = P1_EXPECTED_K_TALLY["k0"] - 22  # gold overlap in O
     with pytest.raises(RuntimeError, match="outside the O pool"):
         build_manifest(conn, n_o=o_pool_size + 1, seed=42,
-                       drawn_at="2026-12-15T00:00:00Z")
+                       drawn_at="2026-12-16T00:00:00Z")
     conn.close()
 
 
@@ -460,7 +460,7 @@ def test_full_path_raises_before_write_on_bad_gold():
     }
     _fill_gold(conn, gold_specs)
     with pytest.raises(RuntimeError, match="invariant violated"):
-        build_manifest(conn, n_o=5, seed=42, drawn_at="2026-12-15T00:00:00Z")
+        build_manifest(conn, n_o=5, seed=42, drawn_at="2026-12-16T00:00:00Z")
     conn.close()
 
 
@@ -471,9 +471,13 @@ def test_full_path_raises_before_write_on_bad_gold():
 def test_blinded_csv_has_exactly_three_columns_and_sample_rows():
     conn = _locked_tally_db()
     manifest = build_manifest(conn, n_o=12, seed=42,
-                              drawn_at="2026-12-15T00:00:00Z")
+                              drawn_at="2026-12-16T00:00:00Z")
     csv_text = render_blinded_csv(manifest, conn)
     lines = csv_text.splitlines()
     assert lines[0] == "row_index,title,abstract"
     assert len(lines) == 1 + manifest["sample_size"]
+    # Every row has exactly three comma-delimited fields (the csv writer
+    # quotes title/abstract when they contain commas).
+    rows = list(csv.reader(io.StringIO(csv_text)))
+    assert all(len(r) == 3 for r in rows)
     conn.close()

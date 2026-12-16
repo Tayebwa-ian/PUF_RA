@@ -324,13 +324,13 @@ Added (with `reference_lists`) by migration **v2**.
 | Column | Type | Constraints | Description |
 |---|---|---|---|
 | paper_id | INTEGER | PK, FK → papers(id) ON DELETE CASCADE | Paper reference (one row per sampled paper) |
-| stratum | TEXT | NOT NULL, CHECK in ('kept','boundary_k2','out_of_scope') | Consensus stratum the paper was drawn from (Decision 15 k-strata) |
+| stratum | TEXT | NOT NULL, CHECK in ('kept','boundary_k1','out_of_scope') | Consensus stratum the paper was drawn from (Decision 15 k-strata under the amended k-rule: `kept` ⇔ k ≥ 2, `boundary_k1` ⇔ k = 1, `out_of_scope` ⇔ k = 0). Widened from the v10 CHECK (`boundary_k2`) by migration **v11** (strata re-baselining, 2026-12-16) |
 | k | INTEGER | NULLABLE | p1 ensemble k-value (in-scope + hybrid votes); NULL for non-kept strata |
 | prompt_id | TEXT | NOT NULL | Consensus prompt the strata were defined at (currently 'p1') |
 | draw_seed | INTEGER | NOT NULL | RNG seed of the stratified random draw (reproducibility) |
 | drawn_at | TEXT | NOT NULL, DEFAULT current_timestamp | When the sample was drawn |
 
-**Primary key:** `paper_id` — one row per sampled paper. Added by migration **v10** — stratified human-review sample (RQ0 reference-standard data). The draw itself is performed by a later-step script; the migration only creates the schema. The existing 50-paper gold tables (`ground_truth`, `ground_truth_consensus`) are a separate dataset and are not modified by v10.
+**Primary key:** `paper_id` — one row per sampled paper. Added by migration **v10** — stratified human-review sample (RQ0 reference-standard data). The draw itself is performed by a later-step script; the migration only creates the schema. The existing 50-paper gold tables (`ground_truth`, `ground_truth_consensus`) are a separate dataset and are not modified by v10 or v11. **v11 (2026-12-16)** rebuilds `review_sample` (same columns, PK, FK) to widen the `stratum` CHECK from `('kept','boundary_k2','out_of_scope')` to `('kept','boundary_k1','out_of_scope')`, re-deriving each row's stratum from its stored k-value under the amended k-rule; the rebuild is a no-op on tables already carrying the widened CHECK.
 
 ### `review_sample_labels`
 | Column | Type | Constraints | Description |
@@ -370,6 +370,7 @@ Added (with `reference_lists`) by migration **v2**.
 | 8 | `add_topic_embeddings` | `topic_embeddings` table |
 | 9 | `add_llm_consensus_tables` | `llm_consensus_votes`, `llm_consensus` (Decision 15 LLM-consensus labeling) |
 | 10 | `add_review_sample_tables` | `review_sample`, `review_sample_labels`, `review_sample_consensus` (stratified human-review sample, RQ0 reference standard) |
+| 11 | `widen_review_sample_strata` | Rebuilds `review_sample` with the widened stratum CHECK (`'kept'`/`'boundary_k1'`/`'out_of_scope'`); rows re-derived from the stored k-value (k ≥ 2 → kept, k = 1 → boundary_k1, k = 0 → out_of_scope). Strata re-baselining under the amended k-rule (2026-12-16) |
 
 ## Index Recommendations
 

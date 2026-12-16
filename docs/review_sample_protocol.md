@@ -14,6 +14,33 @@ revision is permitted (see §10).
 
 ---
 
+## Addendum — Strata re-baselining under the amended k-rule (2026-12-16)
+
+> **STATUS:** this addendum SUPERSEDES the strata of the original 2026-12-16 design (§3 table: 172 = 24 kept + 17 boundary_k2 + 131 out-of-scope) and of the 2026-12-16 draw. The original design text below is retained for the historical record and is not rewritten; the amended strata and the re-drawn sample are authoritative from this addendum onward. Reviewers **must use the regenerated blinded CSV** (`data/analysis/review_sample_blinded.csv`) — the prior instrument is superseded.
+
+**Why the strata moved.** The Decision-15 k-rule was amended on 2026-12-16 so a paper is **kept ⇔ k ≥ 2** (was k ≥ 3). That moves the decision boundary from k = 2 to **k = 1**: papers with exactly one in-scope/hybrid vote are now auto-kept rather than excluded. The strata are therefore re-baselined to follow the amended boundary:
+
+| Stratum | Definition (p1, amended rule) | Corpus | Pool (post-gold) | Sampled | Fraction |
+|---|---|---|---|---|---|
+| **K2** (kept) | k ≥ 2 | 68 | **41** | 41 (ALL) | 1.0 |
+| **B1** (boundary) | k = 1 | 116 | **115** | 115 (ALL) | 1.0 |
+| **O** (confident-out) | k = 0 | 4,808 | **4,786** | 131 (SRS, seed 42) | 131/4786 = 0.02737 |
+| **Total** | — | 4,992 complete | **4,942** | **287** | — |
+
+**Exact draw (verified against `results.db` 2026-12-16).** Corpus p1 k-tally: k0 = 4,808, k1 = 116, k2 = 17, k3 = 6, k4 = 7, k5 = 38 (4,992 complete rows, 0 incomplete). Gold (50, frozen, Decision 21) overlaps k = 0 by **22**, k = 1 by **1**, k ≥ 2 by **27** (all 27 were k ≥ 3 under the old rule; none was k = 2). Pools = corpus − gold: **K2 = 68 − 27 = 41**, **B1 = 116 − 1 = 115**, **O = 4,808 − 22 = 4,786**; pool total **4,942**. Sample = **41 + 115 + 131 = 287**; sample ∩ gold = **0**.
+
+**Why the k = 1 stratum is fully sampled.** k = 1 is the decision boundary under the amended rule — the new auto-keep line — so these are the **closest-call papers** and exactly the 'borderline papers matter most' class: a false inclusion (an out-of-scope paper with a single in-scope/hybrid vote that the amended rule keeps) or a false exclusion of a genuinely kept near-miss is the consequential error, and recall is the primary screening metric. Full sampling gives **zero sampling variance** within K2 and B1, so their human error rates are exact and the prevalence-weighted CI (§2, §7) is driven entirely by the O stratum — the same design principle as the original K/B full sampling, now applied to the re-baselined boundary.
+
+**Why n_O stays 131.** The O stratum is now k = 0 only (it no longer includes k = 1), so its corpus weight drops to **W_O = 4,808 / 4,992 = 0.963** (was 0.98638 under the old k ≤ 1 O stratum). Re-solving the pre-registered SRS size (§4) with W_O = 0.963, H = 0.05, z = 1.96, p = 0.10 gives a required **n_O ≈ 125** — so the locked **n_O = 131 still meets** the precision target (a 6-paper margin over the 125 requirement). n_O is unchanged, and because the seeded permutation is a fixed bijection on the (now smaller) O pool, the 131-draw is still the exact prefix of any later up-tier.
+
+**Updated reviewer-load estimate.** The sample grows 172 → **287** papers. At 1–2 min per paper each of the 2 independent reviewers screens all 287: ≈ **287–574 min (≈4.8–9.6 h) per rater**, ≈ **9.6–19.1 h** across both independent passes (before the separate consensus-discussion step for disagreements, §7).
+
+**Supersession.** The original 2026-12-16 draw (172 = 24 kept + 17 boundary_k2 + 131 k ≤ 1) is **superseded**: its manifest and blinded CSV remain in git history, and the `review_sample` table was **fully replaced** (schema v11 widened the stratum CHECK to `('kept','boundary_k1','out_of_scope')`; no labels had been ingested, so nothing was lost). The blinded instrument was regenerated — **reviewers must use the NEW `data/analysis/review_sample_blinded.csv`** (287 rows, S001–S287).
+
+**Everything else is UNCHANGED:** the blinding scheme (§6), the two-rater independent-screening + consensus-discussion rule (§7), κ-on-independent-labels and all pre-specified statistics (§7), the pre-registered interpretation criterion (§8), the Wang benchmark, and the caveats (§9). Only the strata definitions, pool/sample sizes, and the O-stratum weight W_O changed.
+
+---
+
 ## 1. Purpose
 
 **RQ0 (verbatim):** *"How does LLM-based title/abstract screening error
