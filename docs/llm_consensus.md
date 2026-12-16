@@ -5,9 +5,12 @@ Canonical results home for the **Decision 15** 5-rater LLM-consensus labeling
 downstream inputs to the stratified human-review sample design. Per the repo
 convention, per-model / per-prompt LLM classification results live in their own
 `docs/*.md` file with citations to prewritten SQL statement numbers
-(`docs/prewritten_sql_statements.md`). Every number in this doc was computed on
-**2026-12-14** and cross-checked against the authoritative analysis report
-`data/analysis/llm_consensus_analysis.md` (sections 0–8, all self-checks OK).
+(`docs/prewritten_sql_statements.md`). The original numbers were computed on
+**2026-12-14** under the pre-amendment k-rule (kept ⇔ k ≥ 3) and cross-checked
+against the analysis report `data/analysis/llm_consensus_analysis.md`. The
+report was **REGENERATED 2026-12-16** under the amended k-rule (kept ⇔ k ≥ 2,
+Decision 15 Addendum 2026-12-16); every number below is from the regenerated
+artifact (sections 0–7, all self-checks OK).
 
 ## 1. Purpose & provenance
 
@@ -60,10 +63,10 @@ data-backed reasons:
 1. **Fully complete 5/5 rater panel.** p1 is the only prompt with zero
    incomplete papers; the sole grid gap in the whole p1–p5 × 5-rater grid is
    `llama-4-scout` at **p3** (paper 4973).
-2. **Kept prevalence is mid-range and prompt-stable.** kept = **51** at p1,
-   within the 49–54 range across prompts (~1.0% of the 4,992 corpus), so the
-   designated-prompt choice does not materially move the stratified-sampling
-   population.
+2. **Kept prevalence is mid-range and prompt-stable.** kept = **68** at p1
+   (amended k-rule), within the 61–72 range across prompts (~1.2–1.4% of the
+   4,992 corpus), so the designated-prompt choice does not materially move the
+   stratified-sampling population.
 3. **Inter-rater agreement in range.** Fleiss' overall κ = **0.5744** at p1,
    within the 0.5402–0.7092 range across prompts (§5).
 4. **Clean sensitivity analysis.** Anchoring downstream human-review allocation
@@ -75,9 +78,12 @@ data-backed reasons:
 - **k-rule.** **k** = (# rater votes in-scope) + (# rater votes hybrid), the
   number of "physical" votes (out-of-scope votes = 5 − k). The rule is **total**:
   it resolves all 21 possible order-insensitive vote splits of 5 votes, including
-  `2-2-1` (e.g. 2 in + 2 hybrid + 1 out → k=4 → kept). **k ≥ 3 → kept (hybrid);
-  k ≤ 2 → out-of-scope.** `in-scope` never appears as a consensus stratum; the
-  design is effectively 2-stratum (kept vs out-of-scope).
+  `2-2-1` (e.g. 2 in + 2 hybrid + 1 out → k=4 → kept). **As amended 2026-12-16
+  (Decision 15 Addendum): k ≥ 2 → kept (hybrid); k ≤ 1 → out-of-scope** — the
+  k=2 stratum is now auto-kept; `incomplete` handling is unchanged (n_total < 5,
+  k NULL). The pre-amendment rule (k ≥ 3 → kept; k ≤ 2 → out-of-scope) remains
+  reachable via `puf eval consensus --min-kept 3`. `in-scope` never appears as a
+  consensus stratum; the design is effectively 2-stratum (kept vs out-of-scope).
 - **Incomplete handling.** If any rater vote is missing (n_total < 5), the row is
   `incomplete` with **k NULL** — never silently resolved.
 - **Statistics on raw votes only, never resolved labels, over complete papers
@@ -96,17 +102,19 @@ SQL **statement 27**.
 
 | prompt | kept | out-of-scope | incomplete | k=0 | k=1 | k=2 | k=3 | k=4 | k=5 |
 |---|---|---|---|---|---|---|---|---|---|
-| p1 | 51 | 4941 | 0 | 4808 | 116 | 17 | 6 | 7 | 38 |
-| p2 | 51 | 4941 | 0 | 4798 | 122 | 21 | 4 | 9 | 38 |
-| p3 | 54 | 4937 | 1 | 4869 | 53 | 15 | 7 | 1 | 46 |
-| p4 | 49 | 4943 | 0 | 4799 | 132 | 12 | 4 | 12 | 33 |
-| p5 | 49 | 4943 | 0 | 4864 | 67 | 12 | 3 | 8 | 38 |
+| p1 | 68 | 4924 | 0 | 4808 | 116 | 17 | 6 | 7 | 38 |
+| p2 | 72 | 4920 | 0 | 4798 | 122 | 21 | 4 | 9 | 38 |
+| p3 | 69 | 4922 | 1 | 4869 | 53 | 15 | 7 | 1 | 46 |
+| p4 | 61 | 4931 | 0 | 4799 | 132 | 12 | 4 | 12 | 33 |
+| p5 | 61 | 4931 | 0 | 4864 | 67 | 12 | 3 | 8 | 38 |
 
-Kept prevalence is stable at 49–54 (~1.0% of the corpus). The k-mass is
-concentrated at **k=0** (4,798–4,869 papers) with a thin decision boundary at
-**k=2** (12–21 out-of-scope) and **k=3** (3–7 kept) — that boundary **is** the
-human-review allocation target (Decision 15 items 6–7: oversample kept,
-undersample out-of-scope, prioritize the k=3 and k=2 boundary papers).
+Kept prevalence is 61–72 (~1.2–1.4% of the corpus) under the amended k-rule. The
+k-mass is concentrated at **k=0** (4,798–4,869 papers) with a thin decision
+boundary now at **k=1** (53–132 out-of-scope) and **k=2** (12–21 **auto-kept**);
+the k=2 stratum moved from the out-stratum priority to the auto-kept set. The
+k=1/k=2 boundary **is** the human-review allocation target (Decision 15 items
+6–7, amended: oversample kept, undersample out-of-scope, prioritize the k=2
+auto-kept and k=1 out-of-scope boundary papers).
 
 ## 5. Inter-rater agreement
 
@@ -229,29 +237,69 @@ reasoning capability are not separable in a 5-rater panel.
 ## 9. Consensus robustness across prompts
 
 Over 4,992 papers (5 consensus rows each): **stable-kept** (kept under all 5) =
-**49**; **stable-out** (out-of-scope under all 5) = **4,936**; their
+**52**; **stable-out** (out-of-scope under all 5) = **4,901**; their
 intersection is empty (report §5). Distribution of papers kept under exactly m
 prompts:
 
 | kept under exactly m | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
-| count | 4937 | 4 | 1 | 1 | 0 | 49 |
+| count | 4902 | 20 | 6 | 9 | 3 | 52 |
 
-**6 papers flip** their consensus label between prompts (SQL **statement 31**):
+**38 papers flip** their consensus label between prompts (SQL **statement 31**
+computes the same stable-kept / kept-under-1–4 sets; its recorded output is the
+pre-amendment historical values):
 
 | paper_id | p1 | p2 | p3 | p4 | p5 |
 |---|---|---|---|---|---|
-| 172 | out(k=2) | out(k=2) | kept(k=3) | out(k=2) | out(k=2) |
-| 1073 | out(k=2) | out(k=2) | kept(k=3) | out(k=2) | out(k=2) |
-| 1155 | kept(k=3) | out(k=2) | out(k=1) | out(k=1) | out(k=2) |
-| 1333 | out(k=2) | kept(k=4) | kept(k=3) | out(k=2) | out(k=2) |
-| 1663 | kept(k=3) | kept(k=3) | kept(k=3) | out(k=2) | out(k=0) |
-| 2021 | out(k=2) | out(k=2) | kept(k=3) | out(k=2) | out(k=0) |
+| 23 | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) | kept(k=2) |
+| 131 | out-of-scope(k=1) | out-of-scope(k=1) | out-of-scope(k=0) | out-of-scope(k=1) | kept(k=2) |
+| 564 | out-of-scope(k=0) | out-of-scope(k=0) | kept(k=2) | out-of-scope(k=0) | out-of-scope(k=0) |
+| 834 | kept(k=2) | kept(k=2) | kept(k=2) | out-of-scope(k=0) | out-of-scope(k=1) |
+| 1041 | kept(k=2) | kept(k=2) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=0) |
+| 1063 | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) | kept(k=2) |
+| 1067 | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=1) |
+| 1068 | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=1) |
+| 1117 | out-of-scope(k=0) | out-of-scope(k=0) | kept(k=2) | out-of-scope(k=0) | out-of-scope(k=0) |
+| 1118 | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=1) |
+| 1155 | kept(k=3) | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) |
+| 1162 | out-of-scope(k=1) | out-of-scope(k=1) | out-of-scope(k=0) | out-of-scope(k=1) | kept(k=2) |
+| 1177 | kept(k=2) | kept(k=2) | kept(k=2) | kept(k=2) | out-of-scope(k=0) |
+| 1253 | kept(k=2) | kept(k=2) | out-of-scope(k=0) | kept(k=2) | out-of-scope(k=1) |
+| 1362 | out-of-scope(k=1) | out-of-scope(k=0) | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=0) |
+| 1554 | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=0) | out-of-scope(k=1) | out-of-scope(k=1) |
+| 1658 | kept(k=2) | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=1) | out-of-scope(k=0) |
+| 1663 | kept(k=3) | kept(k=3) | kept(k=3) | kept(k=2) | out-of-scope(k=0) |
+| 1677 | out-of-scope(k=0) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=0) | out-of-scope(k=0) |
+| 1697 | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) |
+| 1735 | kept(k=2) | kept(k=2) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) |
+| 1739 | out-of-scope(k=1) | out-of-scope(k=1) | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) |
+| 1780 | kept(k=2) | kept(k=2) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) |
+| 1787 | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=1) | out-of-scope(k=1) |
+| 1877 | out-of-scope(k=0) | kept(k=2) | out-of-scope(k=0) | out-of-scope(k=0) | out-of-scope(k=0) |
+| 1911 | kept(k=2) | kept(k=2) | kept(k=2) | out-of-scope(k=0) | out-of-scope(k=1) |
+| 1933 | out-of-scope(k=0) | out-of-scope(k=0) | kept(k=2) | out-of-scope(k=0) | out-of-scope(k=0) |
+| 1942 | kept(k=2) | kept(k=2) | out-of-scope(k=0) | out-of-scope(k=1) | out-of-scope(k=0) |
+| 2021 | kept(k=2) | kept(k=2) | kept(k=3) | kept(k=2) | out-of-scope(k=0) |
+| 2064 | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=0) | out-of-scope(k=0) | out-of-scope(k=0) |
+| 2104 | kept(k=2) | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) |
+| 2111 | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) | kept(k=2) |
+| 2145 | out-of-scope(k=0) | kept(k=2) | out-of-scope(k=0) | out-of-scope(k=1) | out-of-scope(k=0) |
+| 2153 | kept(k=2) | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=1) | out-of-scope(k=1) |
+| 2183 | out-of-scope(k=1) | out-of-scope(k=1) | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) |
+| 3116 | out-of-scope(k=0) | kept(k=2) | out-of-scope(k=0) | out-of-scope(k=0) | out-of-scope(k=0) |
+| 3143 | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=1) |
+| 4330 | out-of-scope(k=1) | out-of-scope(k=1) | kept(k=2) | out-of-scope(k=1) | out-of-scope(k=0) |
 
 Paper **4973** (p3) is incomplete (`llama-4-scout` vote missing) and is never
 counted as kept or out-of-scope.
 
-## 10. Gold cross-check (p1)
+## 10. Gold cross-check (p1) — SUPERSEDED (historical note)
+
+> **SUPERSEDED (2026-12-16).** Per the 2026-12-15 gold policy (**Decision 21**),
+> the 50-paper gold is **frozen to baseline threshold tuning only** and is
+> **NOT used for LLM validation**. The numbers below are retained **solely as
+> the provenance of the original 2026-12-14 report** (computed under the
+> pre-amendment k ≥ 3 rule); do **not** interpret them as LLM performance.
 
 The 50-paper human gold (discovered from `ground_truth_consensus`, not
 hard-coded): **16 in-scope / 15 hybrid / 19 out-of-scope**; gold-kept
@@ -333,52 +381,57 @@ disagreement evidence (§5–§8) and the blind-spot list above.
 
 Shannon entropy (bits) of the 3-class vote-count distribution, p1, complete
 papers only (4,992): **min 0.0000 / median 0.0000 / p90 0.0000 / max 1.5219**.
-Mean by consensus stratum: **kept 0.2793 (n=51)** vs **out-of-scope 0.0205
-(n=4,941)**. The top-20 highest-entropy papers are the priority human-review
-candidate list (SQL **statement 32** gives the k-boundary alternative, k∈{2,3}):
+Mean by consensus stratum: **kept 0.4640 (n=68)** vs **out-of-scope 0.0170
+(n=4,924)**. The top-20 highest-entropy papers are the priority human-review
+candidate list (SQL **statement 32** documents the pre-amendment k∈{2,3}
+boundary — see its Historical note):
 
 | paper_id | title | in/hybrid/out | entropy | consensus |
 |---|---|---|---|---|
 | 1959 | Side channel modeling attacks on 65nm arbiter {PUFs} exploiting {CMOS} device n… | 2/1/2 | 1.5219 | kept |
-| 172 | PhasePrint: Exposing Cloud FPGA Fingerprints by Inducing Timing Faults at Runti… | 1/1/3 | 1.3710 | out-of-scope |
-| 1658 | Reversible {Logic}-based {RO}-{PUF} {Architecture} with {Enhanced} {Security} {… | 1/1/3 | 1.3710 | out-of-scope |
+| 172 | PhasePrint: Exposing Cloud FPGA Fingerprints by Inducing Timing Faults at Runti… | 1/1/3 | 1.3710 | kept |
+| 1658 | Reversible {Logic}-based {RO}-{PUF} {Architecture} with {Enhanced} {Security} {… | 1/1/3 | 1.3710 | kept |
 | 2156 | {PUFs} {Physical} {Learning}: {Accelerating} the {Enrollment} via {Delay}-{Base… | 1/3/1 | 1.3710 | kept |
-| 23 | Attacking the Protections of Hardware using Trojan-Assisted Meta Attacks | 2/0/3 | 0.9710 | out-of-scope |
-| 834 | Hybrid side-channel/machine-learning attacks on PUFs: a new threat? | 0/2/3 | 0.9710 | out-of-scope |
-| 1041 | {PUFMon}: {Security} monitoring of {FPGAs} using physically unclonable functions | 2/0/3 | 0.9710 | out-of-scope |
-| 1073 | A {Spintronics} {Memory} {PUF} for {Resilience} {Against} {Cloning} {Counterfei… | 2/0/3 | 0.9710 | out-of-scope |
+| 23 | Attacking the Protections of Hardware using Trojan-Assisted Meta Attacks | 2/0/3 | 0.9710 | kept |
+| 834 | Hybrid side-channel/machine-learning attacks on PUFs: a new threat? | 0/2/3 | 0.9710 | kept |
+| 1041 | {PUFMon}: {Security} monitoring of {FPGAs} using physically unclonable functions | 2/0/3 | 0.9710 | kept |
+| 1073 | A {Spintronics} {Memory} {PUF} for {Resilience} {Against} {Cloning} {Counterfei… | 2/0/3 | 0.9710 | kept |
 | 1123 | Early {RTL} {Analysis} for {SCA} {Vulnerability} in {Fuzzy} {Extractors} of {Me… | 3/0/2 | 0.9710 | kept |
 | 1155 | Testing {Techniques} for {Hardware} {Security} | 3/0/2 | 0.9710 | kept |
-| 1177 | A {SC} {PUF} {Standard} {Cell} {Used} for {Key} {Generation} and {Anti}-{Invasi… | 2/0/3 | 0.9710 | out-of-scope |
-| 1253 | The {Key} is {Left} under the {Mat}: {On} the {Inappropriate} {Security} {Assum… | 2/0/3 | 0.9710 | out-of-scope |
-| 1333 | Capture the {Pulse}: {Impact} of {FPGA} {Resource} {Utilization} on {EM} {Fault… | 2/0/3 | 0.9710 | out-of-scope |
+| 1177 | A {SC} {PUF} {Standard} {Cell} {Used} for {Key} {Generation} and {Anti}-{Invasi… | 2/0/3 | 0.9710 | kept |
+| 1253 | The {Key} is {Left} under the {Mat}: {On} the {Inappropriate} {Security} {Assum… | 2/0/3 | 0.9710 | kept |
+| 1333 | Capture the {Pulse}: {Impact} of {FPGA} {Resource} {Utilization} on {EM} {Fault… | 2/0/3 | 0.9710 | kept |
 | 1336 | Harmonic {Response} of {Ring} {Oscillators} under {Single} {ElectroMagnetic} {P… | 3/0/2 | 0.9710 | kept |
 | 1663 | Side-{Channel} {Resistance} {Evaluation} {Method} using {Statistical} {Tests} f… | 3/0/2 | 0.9710 | kept |
-| 1735 | Hardware {Trojan} {Detection} employing {Machine} {Learning}, {Physical} {Unclo… | 0/2/3 | 0.9710 | out-of-scope |
+| 1735 | Hardware {Trojan} {Detection} employing {Machine} {Learning}, {Physical} {Unclo… | 0/2/3 | 0.9710 | kept |
 | 1767 | Effect of {Aging} on {PUF} {Modeling} {Attacks} based on {Power} {Side}-{Channe… | 0/3/2 | 0.9710 | kept |
-| 1780 | Veritas-{PUF}: {A} {Countermeasure} against {X}-{Ray} {Tampering} and {Side} {C… | 2/0/3 | 0.9710 | out-of-scope |
-| 1911 | Hybrid side-channel/machine-learning attacks on {PUFs}: {A} new threat? | 0/2/3 | 0.9710 | out-of-scope |
-| 1942 | Electromagnetic analysis on ring oscillator-based true random number generators | 2/0/3 | 0.9710 | out-of-scope |
+| 1780 | Veritas-{PUF}: {A} {Countermeasure} against {X}-{Ray} {Tampering} and {Side} {C… | 2/0/3 | 0.9710 | kept |
+| 1911 | Hybrid side-channel/machine-learning attacks on {PUFs}: {A} new threat? | 0/2/3 | 0.9710 | kept |
+| 1942 | Electromagnetic analysis on ring oscillator-based true random number generators | 2/0/3 | 0.9710 | kept |
 
 ## 12. Sample-design inputs (Decision 15 stratification)
 
 Per-prompt stratum sizes (SQL **statement 27**):
 
-| prompt | kept | out-of-scope | incomplete | k=3 kept | k=2 out |
+| prompt | kept | out-of-scope | incomplete | k=1 out | k=2 kept |
 |---|---|---|---|---|---|
-| p1 | 51 | 4941 | 0 | 6 | 17 |
-| p2 | 51 | 4941 | 0 | 4 | 21 |
-| p3 | 54 | 4937 | 1 | 7 | 15 |
-| p4 | 49 | 4943 | 0 | 4 | 12 |
-| p5 | 49 | 4943 | 0 | 3 | 12 |
+| p1 | 68 | 4924 | 0 | 116 | 17 |
+| p2 | 72 | 4920 | 0 | 122 | 21 |
+| p3 | 69 | 4922 | 1 | 53 | 15 |
+| p4 | 61 | 4931 | 0 | 132 | 12 |
+| p5 | 61 | 4931 | 0 | 67 | 12 |
 
-The **k=3 kept** papers (3–7 per prompt) are the kept-stratum oversample
-targets; the **k=2 out-of-scope** papers (12–21 per prompt) are the out-stratum
-priority. The full boundary id lists live in
+Under the amended rule the **k=2 kept** papers (12–21 per prompt) are the
+auto-kept boundary stratum; the **k=1 out-of-scope** papers (53–132 per prompt)
+are the out-stratum priority. The full boundary id lists live in
 `data/analysis/llm_consensus_analysis.json` (key `sample_design`) and are
-reproduced by SQL **statement 32** for p1. **Sampling weights**
+reproduced by SQL **statement 32** for p1 (which documents the pre-amendment
+k∈{2,3} boundary — see its Historical note). **Sampling weights**
 (`w = population_stratum_size / sample_stratum_size`) are to be computed at
 sampling time from these stratum sizes — not pre-specified here.
+
+The review-sample strata were re-baselined under the amended rule — see the
+re-baselining addendum in `docs/review_sample_protocol.md` (separate step).
 
 ## 13. Limitations
 
@@ -404,10 +457,15 @@ puf eval consensus --prompt-id p1 --db results.db --store   # p1..p5
 python scripts/consensus_analysis.py --db results.db
 ```
 
+The amended rule (kept ⇔ k ≥ 2) is the CLI default; the **pre-amendment k ≥ 3
+rule remains available for audit re-runs** via
+`puf eval consensus --prompt-id <pX> --db results.db --store --min-kept 3`.
+
 Prewritten SQL statements **27–33** reproduce the SQL-derivable tables. The
 analysis script's **section 0** hard-asserts the step-4 reference numbers on
 every run (fresh per-prompt totals must match the CLI values exactly; Fleiss
 overall κ within 5e-5; fresh resolution must match the stored `llm_consensus`
 table row-by-row; table counts 124,799 votes / 24,960 consensus). `results.db`
-and `data/` are gitignored; the numbers in this doc were generated on
-**2026-12-14**.
+and `data/` are gitignored; the numbers in this doc were regenerated on
+**2026-12-16** under the amended k-rule (original computation 2026-12-14 under
+the pre-amendment k ≥ 3 rule).

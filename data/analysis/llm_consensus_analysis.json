@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_utc": "2026-12-14T21:29:04.957605+00:00",
+    "generated_utc": "2026-12-16T04:58:57.395729+00:00",
     "db_path": "results.db",
     "corpus_size": 4992,
     "raters": [
@@ -10,12 +10,7 @@
       "mistral-small-4",
       "llama-4-scout"
     ],
-    "designated_prompt": "p1",
-    "gold_class_distribution": {
-      "hybrid": 15,
-      "in-scope": 16,
-      "out-of-scope": 19
-    }
+    "designated_prompt": "p1"
   },
   "self_check": {
     "vote_table_rows": 124799,
@@ -27,90 +22,90 @@
     "prompts": [
       {
         "prompt": "p1",
-        "kept": 51,
-        "out_of_scope": 4941,
+        "kept": 68,
+        "out_of_scope": 4924,
         "incomplete": 0,
         "k3": 6,
-        "k2": 17,
+        "k2": 0,
         "kappa": 0.5743924170520487,
         "expected": {
-          "kept": 51,
-          "out_of_scope": 4941,
+          "kept": 68,
+          "out_of_scope": 4924,
           "incomplete": 0,
           "k3": 6,
-          "k2": 17,
+          "k2": 0,
           "kappa": 0.5744
         },
         "ok": true
       },
       {
         "prompt": "p2",
-        "kept": 51,
-        "out_of_scope": 4941,
+        "kept": 72,
+        "out_of_scope": 4920,
         "incomplete": 0,
         "k3": 4,
-        "k2": 21,
+        "k2": 0,
         "kappa": 0.5608835758111604,
         "expected": {
-          "kept": 51,
-          "out_of_scope": 4941,
+          "kept": 72,
+          "out_of_scope": 4920,
           "incomplete": 0,
           "k3": 4,
-          "k2": 21,
+          "k2": 0,
           "kappa": 0.5609
         },
         "ok": true
       },
       {
         "prompt": "p3",
-        "kept": 54,
-        "out_of_scope": 4937,
+        "kept": 69,
+        "out_of_scope": 4922,
         "incomplete": 1,
         "k3": 7,
-        "k2": 15,
+        "k2": 0,
         "kappa": 0.7092382868871135,
         "expected": {
-          "kept": 54,
-          "out_of_scope": 4937,
+          "kept": 69,
+          "out_of_scope": 4922,
           "incomplete": 1,
           "k3": 7,
-          "k2": 15,
+          "k2": 0,
           "kappa": 0.7092
         },
         "ok": true
       },
       {
         "prompt": "p4",
-        "kept": 49,
-        "out_of_scope": 4943,
+        "kept": 61,
+        "out_of_scope": 4931,
         "incomplete": 0,
         "k3": 4,
-        "k2": 12,
+        "k2": 0,
         "kappa": 0.5402271925555234,
         "expected": {
-          "kept": 49,
-          "out_of_scope": 4943,
+          "kept": 61,
+          "out_of_scope": 4931,
           "incomplete": 0,
           "k3": 4,
-          "k2": 12,
+          "k2": 0,
           "kappa": 0.5402
         },
         "ok": true
       },
       {
         "prompt": "p5",
-        "kept": 49,
-        "out_of_scope": 4943,
+        "kept": 61,
+        "out_of_scope": 4931,
         "incomplete": 0,
         "k3": 3,
-        "k2": 12,
+        "k2": 0,
         "kappa": 0.6689993467423156,
         "expected": {
-          "kept": 49,
-          "out_of_scope": 4943,
+          "kept": 61,
+          "out_of_scope": 4931,
           "incomplete": 0,
           "k3": 3,
-          "k2": 12,
+          "k2": 0,
           "kappa": 0.669
         },
         "ok": true
@@ -2308,6 +2303,7 @@
   "consensus_robustness": {
     "n_papers": 4992,
     "stable_kept": [
+      172,
       442,
       454,
       623,
@@ -2324,6 +2320,7 @@
       1040,
       1043,
       1052,
+      1073,
       1079,
       1091,
       1092,
@@ -2341,6 +2338,7 @@
       1217,
       1223,
       1285,
+      1333,
       1336,
       1410,
       1412,
@@ -2358,65 +2356,273 @@
       2156,
       2311
     ],
-    "stable_out_count": 4936,
+    "stable_out_count": 4901,
     "kept_exactly_m_distribution": {
-      "0": 4937,
-      "1": 4,
-      "2": 1,
-      "3": 1,
-      "4": 0,
-      "5": 49
+      "0": 4902,
+      "1": 20,
+      "2": 6,
+      "3": 9,
+      "4": 3,
+      "5": 52
     },
     "flip_papers": [
       {
-        "paper_id": 172,
-        "title": "PhasePrint: Exposing Cloud FPGA Fingerprints by Inducing Timing Faults at Runti…",
+        "paper_id": 23,
+        "title": "Attacking the Protections of Hardware using Trojan-Assisted Meta Attacks",
         "per_prompt": {
           "p1": {
-            "label": "out-of-scope",
+            "label": "kept",
             "k": 2
           },
           "p2": {
             "label": "out-of-scope",
-            "k": 2
+            "k": 1
           },
           "p3": {
-            "label": "kept",
-            "k": 3
+            "label": "out-of-scope",
+            "k": 1
           },
           "p4": {
-            "label": "out-of-scope",
+            "label": "kept",
             "k": 2
           },
           "p5": {
-            "label": "out-of-scope",
+            "label": "kept",
             "k": 2
           }
         }
       },
       {
-        "paper_id": 1073,
-        "title": "A {Spintronics} {Memory} {PUF} for {Resilience} {Against} {Cloning} {Counterfei…",
+        "paper_id": 131,
+        "title": "SRAM Has No Chill: Exploiting Power Domain Separation to Steal On-Chip Secrets",
         "per_prompt": {
           "p1": {
             "label": "out-of-scope",
-            "k": 2
+            "k": 1
           },
           "p2": {
             "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "kept",
+            "k": 2
+          }
+        }
+      },
+      {
+        "paper_id": 564,
+        "title": "Machine learning and hardware security: challenges and opportunities",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 834,
+        "title": "Hybrid side-channel/machine-learning attacks on PUFs: a new threat?",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
+            "k": 2
+          },
+          "p2": {
+            "label": "kept",
             "k": 2
           },
           "p3": {
             "label": "kept",
-            "k": 3
+            "k": 2
           },
           "p4": {
             "label": "out-of-scope",
+            "k": 0
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 1041,
+        "title": "{PUFMon}: {Security} monitoring of {FPGAs} using physically unclonable functions",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
+            "k": 2
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p4": {
+            "label": "kept",
             "k": 2
           },
           "p5": {
             "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 1063,
+        "title": "Performance of silicon {OPUFs} under variable input losses",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "kept",
             "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "kept",
+            "k": 2
+          }
+        }
+      },
+      {
+        "paper_id": 1067,
+        "title": "A {Modeling} {Attack} {Resistant} {Scheme} {Based} on {Fault} {Injection}",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 1068,
+        "title": "Fault {Tolerant} {Implementations} of {Delay}-{Based} {Physically} {Unclonable}…",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 1117,
+        "title": "A {Reconfigurable} {Arbiter} {MPUF} {With} {High} {Resistance} {Against} {Machi…",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 1118,
+        "title": "Fresh re-keying with strong {PUFs}: {A} new approach to side-channel security",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
           }
         }
       },
@@ -2429,7 +2635,7 @@
             "k": 3
           },
           "p2": {
-            "label": "out-of-scope",
+            "label": "kept",
             "k": 2
           },
           "p3": {
@@ -2441,34 +2647,164 @@
             "k": 1
           },
           "p5": {
-            "label": "out-of-scope",
+            "label": "kept",
             "k": 2
           }
         }
       },
       {
-        "paper_id": 1333,
-        "title": "Capture the {Pulse}: {Impact} of {FPGA} {Resource} {Utilization} on {EM} {Fault…",
+        "paper_id": 1162,
+        "title": "Rapid {Identification} and {Characterization} of {Laser} {Injected} {Clock} {Fa…",
         "per_prompt": {
           "p1": {
             "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "kept",
+            "k": 2
+          }
+        }
+      },
+      {
+        "paper_id": 1177,
+        "title": "A {SC} {PUF} {Standard} {Cell} {Used} for {Key} {Generation} and {Anti}-{Invasi…",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
             "k": 2
           },
           "p2": {
             "label": "kept",
-            "k": 4
+            "k": 2
           },
           "p3": {
             "label": "kept",
-            "k": 3
+            "k": 2
           },
           "p4": {
-            "label": "out-of-scope",
+            "label": "kept",
             "k": 2
           },
           "p5": {
             "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 1253,
+        "title": "The {Key} is {Left} under the {Mat}: {On} the {Inappropriate} {Security} {Assum…",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
             "k": 2
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p4": {
+            "label": "kept",
+            "k": 2
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 1362,
+        "title": "{FPHammer}: {A} {Device} {Identification} {Framework} based on {DRAM} {Fingerpr…",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 1554,
+        "title": "Fault Recovery from Multi-Tenant FPGA Voltage Attacks",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 1658,
+        "title": "Reversible {Logic}-based {RO}-{PUF} {Architecture} with {Enhanced} {Security} {…",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
+            "k": 2
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
           }
         }
       },
@@ -2489,8 +2825,268 @@
             "k": 3
           },
           "p4": {
-            "label": "out-of-scope",
+            "label": "kept",
             "k": 2
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 1677,
+        "title": "Analyzing {Side}-{Channel} {Attack} {Vulnerabilities} at {RTL}",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 1697,
+        "title": "Countermeasure of {Lightweight} {Physical} {Unclonable} {Function} {Against} {S…",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p4": {
+            "label": "kept",
+            "k": 2
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 1735,
+        "title": "Hardware {Trojan} {Detection} employing {Machine} {Learning}, {Physical} {Unclo…",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
+            "k": 2
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p4": {
+            "label": "kept",
+            "k": 2
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 1739,
+        "title": "Security {Evaluation} of {Feed}-{Forward} {Interpose} {PUF} {Against} {Modellin…",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "kept",
+            "k": 2
+          }
+        }
+      },
+      {
+        "paper_id": 1780,
+        "title": "Veritas-{PUF}: {A} {Countermeasure} against {X}-{Ray} {Tampering} and {Side} {C…",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
+            "k": 2
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p4": {
+            "label": "kept",
+            "k": 2
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 1787,
+        "title": "High-{Speed} {Ring} {Oscillator} based {Sensors} for {Remote} {Side}-{Channel} …",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 1877,
+        "title": "Complete {Security} {Analysis} on {Event}-{Based} {Dynamic} {Protocol} for {Con…",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 1911,
+        "title": "Hybrid side-channel/machine-learning attacks on {PUFs}: {A} new threat?",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
+            "k": 2
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 1933,
+        "title": "{TQ}-{SPUF}: {A} {Software} {PUF} {Design} {Based} on {HEVC} {Transform} and {Q…",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 1942,
+        "title": "Electromagnetic analysis on ring oscillator-based true random number generators",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
+            "k": 2
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
           },
           "p5": {
             "label": "out-of-scope",
@@ -2503,11 +3099,11 @@
         "title": "{FPGA} implementation technique for power consumption aware tamper resistance a…",
         "per_prompt": {
           "p1": {
-            "label": "out-of-scope",
+            "label": "kept",
             "k": 2
           },
           "p2": {
-            "label": "out-of-scope",
+            "label": "kept",
             "k": 2
           },
           "p3": {
@@ -2515,8 +3111,242 @@
             "k": 3
           },
           "p4": {
-            "label": "out-of-scope",
+            "label": "kept",
             "k": 2
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 2064,
+        "title": "H-field probe {Detection} {Method} under {Supply} {Voltage} {Fluctuation} using…",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
+            "k": 2
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 2104,
+        "title": "Efficient {Transfer} {Learning} on {Modeling} {Physical} {Unclonable} {Function…",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
+            "k": 2
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "kept",
+            "k": 2
+          }
+        }
+      },
+      {
+        "paper_id": 2111,
+        "title": "Circumventing {Uniqueness} of {XOR} {Arbiter} {PUFs}",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "kept",
+            "k": 2
+          }
+        }
+      },
+      {
+        "paper_id": 2145,
+        "title": "Randomness {Evaluation} {Method} of an {RO}-{Based} {TRNG} {Using} {Amplitude} …",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 2153,
+        "title": "Pulsed {Electromagnetic} {Fault} {Injection} on {Ro}-{Based} {True} {Random} {N…",
+        "per_prompt": {
+          "p1": {
+            "label": "kept",
+            "k": 2
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 2183,
+        "title": "Single-{Event} {Transient} {Induced} {Harmonic} {Errors} in {Digitally} {Contro…",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "kept",
+            "k": 2
+          }
+        }
+      },
+      {
+        "paper_id": 3116,
+        "title": "Performance Impact of Magnetic and Thermal Attack on STTRAM and Low-Overhead Mi…",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p2": {
+            "label": "kept",
+            "k": 2
+          },
+          "p3": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 0
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 0
+          }
+        }
+      },
+      {
+        "paper_id": 3143,
+        "title": "Evaluation of the Sensitivity of RRAM Cells to Optical Fault Injection Attacks",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p5": {
+            "label": "out-of-scope",
+            "k": 1
+          }
+        }
+      },
+      {
+        "paper_id": 4330,
+        "title": "Electromagnetic radiation-based IC device identification and verification using…",
+        "per_prompt": {
+          "p1": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p2": {
+            "label": "out-of-scope",
+            "k": 1
+          },
+          "p3": {
+            "label": "kept",
+            "k": 2
+          },
+          "p4": {
+            "label": "out-of-scope",
+            "k": 1
           },
           "p5": {
             "label": "out-of-scope",
@@ -2535,225 +3365,6 @@
       }
     ]
   },
-  "gold_cross_check": {
-    "n_gold": 50,
-    "gold_class_distribution": {
-      "in-scope": 16,
-      "hybrid": 15,
-      "out-of-scope": 19
-    },
-    "n_gold_kept": 31,
-    "matrix_2x3": {
-      "kept": {
-        "in-scope": 15,
-        "hybrid": 11,
-        "out-of-scope": 1
-      },
-      "out-of-scope": {
-        "in-scope": 1,
-        "hybrid": 4,
-        "out-of-scope": 18
-      },
-      "incomplete": {
-        "in-scope": 0,
-        "hybrid": 0,
-        "out-of-scope": 0
-      }
-    },
-    "binary_2x2": {
-      "tp": 26,
-      "fp": 1,
-      "fn": 5,
-      "tn": 18
-    },
-    "cohen_kappa": 0.7536945812807881,
-    "recall": 0.8387096774193549,
-    "precision": 0.9629629629629629,
-    "blind_spot": [
-      {
-        "paper_id": 89,
-        "title": "Re4PUF: A Reliable, Reconfigurable ReRAM-based PUF Resilient to DNN and Side Ch…",
-        "gold_label": "hybrid",
-        "k_value": 0,
-        "votes": {
-          "qwen38-27b": "out-of-scope",
-          "gemma4-31b-it": "out-of-scope",
-          "gpt-oss-120b": "out-of-scope",
-          "mistral-small-4": "out-of-scope",
-          "llama-4-scout": "out-of-scope"
-        }
-      },
-      {
-        "paper_id": 1044,
-        "title": "Energy-{Efficient} and {Attacks} {Resilient} {PUF} {Design} {Exploiting} {VGSOT…",
-        "gold_label": "hybrid",
-        "k_value": 0,
-        "votes": {
-          "qwen38-27b": "out-of-scope",
-          "gemma4-31b-it": "out-of-scope",
-          "gpt-oss-120b": "out-of-scope",
-          "mistral-small-4": "out-of-scope",
-          "llama-4-scout": "out-of-scope"
-        }
-      },
-      {
-        "paper_id": 1053,
-        "title": "Using {Unstable} {SRAM} {Bits} for {Physical} {Unclonable} {Function} {Applicat…",
-        "gold_label": "in-scope",
-        "k_value": 1,
-        "votes": {
-          "qwen38-27b": "out-of-scope",
-          "gemma4-31b-it": "out-of-scope",
-          "gpt-oss-120b": "out-of-scope",
-          "mistral-small-4": "in-scope",
-          "llama-4-scout": "out-of-scope"
-        }
-      },
-      {
-        "paper_id": 1117,
-        "title": "A {Reconfigurable} {Arbiter} {MPUF} {With} {High} {Resistance} {Against} {Machi…",
-        "gold_label": "hybrid",
-        "k_value": 0,
-        "votes": {
-          "qwen38-27b": "out-of-scope",
-          "gemma4-31b-it": "out-of-scope",
-          "gpt-oss-120b": "out-of-scope",
-          "mistral-small-4": "out-of-scope",
-          "llama-4-scout": "out-of-scope"
-        }
-      },
-      {
-        "paper_id": 1659,
-        "title": "A {Novel} {PUF} {Architecture} {Against} {Non}-{Invasive} {Attacks}",
-        "gold_label": "hybrid",
-        "k_value": 0,
-        "votes": {
-          "qwen38-27b": "out-of-scope",
-          "gemma4-31b-it": "out-of-scope",
-          "gpt-oss-120b": "out-of-scope",
-          "mistral-small-4": "out-of-scope",
-          "llama-4-scout": "out-of-scope"
-        }
-      }
-    ],
-    "per_rater": [
-      {
-        "model": "qwen38-27b",
-        "confusion": {
-          "in-scope": {
-            "in-scope": 13,
-            "hybrid": 0,
-            "out-of-scope": 1
-          },
-          "hybrid": {
-            "in-scope": 0,
-            "hybrid": 11,
-            "out-of-scope": 0
-          },
-          "out-of-scope": {
-            "in-scope": 3,
-            "hybrid": 4,
-            "out-of-scope": 18
-          }
-        },
-        "kappa": 0.6753246753246752,
-        "recall_of_gold_kept": 0.7741935483870968,
-        "n_correct_kept": 24
-      },
-      {
-        "model": "gemma4-31b-it",
-        "confusion": {
-          "in-scope": {
-            "in-scope": 15,
-            "hybrid": 0,
-            "out-of-scope": 0
-          },
-          "hybrid": {
-            "in-scope": 0,
-            "hybrid": 11,
-            "out-of-scope": 1
-          },
-          "out-of-scope": {
-            "in-scope": 1,
-            "hybrid": 4,
-            "out-of-scope": 18
-          }
-        },
-        "kappa": 0.7536945812807881,
-        "recall_of_gold_kept": 0.8387096774193549,
-        "n_correct_kept": 26
-      },
-      {
-        "model": "gpt-oss-120b",
-        "confusion": {
-          "in-scope": {
-            "in-scope": 14,
-            "hybrid": 0,
-            "out-of-scope": 0
-          },
-          "hybrid": {
-            "in-scope": 0,
-            "hybrid": 11,
-            "out-of-scope": 1
-          },
-          "out-of-scope": {
-            "in-scope": 2,
-            "hybrid": 4,
-            "out-of-scope": 18
-          }
-        },
-        "kappa": 0.7144022847817217,
-        "recall_of_gold_kept": 0.8064516129032258,
-        "n_correct_kept": 25
-      },
-      {
-        "model": "mistral-small-4",
-        "confusion": {
-          "in-scope": {
-            "in-scope": 15,
-            "hybrid": 0,
-            "out-of-scope": 0
-          },
-          "hybrid": {
-            "in-scope": 0,
-            "hybrid": 11,
-            "out-of-scope": 1
-          },
-          "out-of-scope": {
-            "in-scope": 1,
-            "hybrid": 4,
-            "out-of-scope": 18
-          }
-        },
-        "kappa": 0.7536945812807881,
-        "recall_of_gold_kept": 0.8387096774193549,
-        "n_correct_kept": 26
-      },
-      {
-        "model": "llama-4-scout",
-        "confusion": {
-          "in-scope": {
-            "in-scope": 15,
-            "hybrid": 2,
-            "out-of-scope": 0
-          },
-          "hybrid": {
-            "in-scope": 0,
-            "hybrid": 9,
-            "out-of-scope": 1
-          },
-          "out-of-scope": {
-            "in-scope": 1,
-            "hybrid": 4,
-            "out-of-scope": 18
-          }
-        },
-        "kappa": 0.7536945812807881,
-        "recall_of_gold_kept": 0.8387096774193549,
-        "n_correct_kept": 26
-      }
-    ]
-  },
   "entropy": {
     "n_complete": 4992,
     "stats": {
@@ -2763,10 +3374,10 @@
       "max": 1.5219280948873621
     },
     "strata_mean_entropy": {
-      "kept_mean": 0.27931342187454183,
-      "out_of_scope_mean": 0.020451289033123536,
-      "n_kept": 51,
-      "n_out": 4941
+      "kept_mean": 0.46398742090192646,
+      "out_of_scope_mean": 0.017007241877931362,
+      "n_kept": 68,
+      "n_out": 4924
     },
     "top20": [
       {
@@ -2785,7 +3396,7 @@
         "n_hybrid": 1,
         "n_out": 3,
         "entropy": 1.3709505944546687,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 1658,
@@ -2794,7 +3405,7 @@
         "n_hybrid": 1,
         "n_out": 3,
         "entropy": 1.3709505944546687,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 2156,
@@ -2812,7 +3423,7 @@
         "n_hybrid": 0,
         "n_out": 3,
         "entropy": 0.9709505944546686,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 834,
@@ -2821,7 +3432,7 @@
         "n_hybrid": 2,
         "n_out": 3,
         "entropy": 0.9709505944546686,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 1041,
@@ -2830,7 +3441,7 @@
         "n_hybrid": 0,
         "n_out": 3,
         "entropy": 0.9709505944546686,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 1073,
@@ -2839,7 +3450,7 @@
         "n_hybrid": 0,
         "n_out": 3,
         "entropy": 0.9709505944546686,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 1123,
@@ -2866,7 +3477,7 @@
         "n_hybrid": 0,
         "n_out": 3,
         "entropy": 0.9709505944546686,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 1253,
@@ -2875,7 +3486,7 @@
         "n_hybrid": 0,
         "n_out": 3,
         "entropy": 0.9709505944546686,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 1333,
@@ -2884,7 +3495,7 @@
         "n_hybrid": 0,
         "n_out": 3,
         "entropy": 0.9709505944546686,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 1336,
@@ -2911,7 +3522,7 @@
         "n_hybrid": 2,
         "n_out": 3,
         "entropy": 0.9709505944546686,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 1767,
@@ -2929,7 +3540,7 @@
         "n_hybrid": 0,
         "n_out": 3,
         "entropy": 0.9709505944546686,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 1911,
@@ -2938,7 +3549,7 @@
         "n_hybrid": 2,
         "n_out": 3,
         "entropy": 0.9709505944546686,
-        "label": "out-of-scope"
+        "label": "kept"
       },
       {
         "paper_id": 1942,
@@ -2947,7 +3558,7 @@
         "n_hybrid": 0,
         "n_out": 3,
         "entropy": 0.9709505944546686,
-        "label": "out-of-scope"
+        "label": "kept"
       }
     ]
   },
@@ -2955,8 +3566,8 @@
     "per_prompt": {
       "p1": {
         "strata": {
-          "kept": 51,
-          "out_of_scope": 4941,
+          "kept": 68,
+          "out_of_scope": 4924,
           "incomplete": 0
         },
         "k_tally": {
@@ -2967,15 +3578,125 @@
           "4": 7,
           "5": 38
         },
-        "k3_kept_ids": [
-          1123,
-          1155,
-          1336,
-          1663,
-          1767,
-          1959
+        "k1_out_ids": [
+          131,
+          175,
+          210,
+          324,
+          496,
+          534,
+          536,
+          581,
+          624,
+          639,
+          694,
+          697,
+          825,
+          842,
+          917,
+          1053,
+          1054,
+          1063,
+          1067,
+          1068,
+          1077,
+          1094,
+          1098,
+          1118,
+          1120,
+          1141,
+          1145,
+          1152,
+          1156,
+          1162,
+          1181,
+          1182,
+          1185,
+          1191,
+          1220,
+          1231,
+          1258,
+          1263,
+          1267,
+          1284,
+          1309,
+          1345,
+          1362,
+          1384,
+          1390,
+          1414,
+          1420,
+          1432,
+          1441,
+          1448,
+          1450,
+          1451,
+          1453,
+          1454,
+          1457,
+          1458,
+          1467,
+          1490,
+          1493,
+          1498,
+          1503,
+          1528,
+          1530,
+          1540,
+          1554,
+          1557,
+          1594,
+          1670,
+          1689,
+          1697,
+          1699,
+          1713,
+          1739,
+          1787,
+          1798,
+          1882,
+          1894,
+          1941,
+          1953,
+          1956,
+          1963,
+          1965,
+          1976,
+          1983,
+          1987,
+          1994,
+          2037,
+          2072,
+          2081,
+          2111,
+          2129,
+          2147,
+          2176,
+          2181,
+          2183,
+          2187,
+          2189,
+          2195,
+          2292,
+          2306,
+          2671,
+          3099,
+          3111,
+          3122,
+          3128,
+          3143,
+          3145,
+          3151,
+          3157,
+          3162,
+          3199,
+          4299,
+          4320,
+          4330,
+          4332,
+          4893
         ],
-        "k2_out_ids": [
+        "k2_kept_ids": [
           23,
           172,
           834,
@@ -2997,8 +3718,8 @@
       },
       "p2": {
         "strata": {
-          "kept": 51,
-          "out_of_scope": 4941,
+          "kept": 72,
+          "out_of_scope": 4920,
           "incomplete": 0
         },
         "k_tally": {
@@ -3009,13 +3730,131 @@
           "4": 9,
           "5": 38
         },
-        "k3_kept_ids": [
-          839,
-          1425,
-          1663,
-          1767
+        "k1_out_ids": [
+          23,
+          131,
+          175,
+          210,
+          324,
+          496,
+          534,
+          536,
+          581,
+          624,
+          639,
+          694,
+          697,
+          771,
+          825,
+          842,
+          917,
+          1053,
+          1054,
+          1063,
+          1067,
+          1068,
+          1077,
+          1094,
+          1118,
+          1120,
+          1145,
+          1152,
+          1156,
+          1162,
+          1181,
+          1182,
+          1185,
+          1191,
+          1192,
+          1220,
+          1226,
+          1231,
+          1258,
+          1263,
+          1267,
+          1309,
+          1345,
+          1360,
+          1384,
+          1390,
+          1414,
+          1420,
+          1428,
+          1432,
+          1441,
+          1448,
+          1450,
+          1451,
+          1453,
+          1454,
+          1457,
+          1458,
+          1467,
+          1490,
+          1493,
+          1498,
+          1503,
+          1509,
+          1528,
+          1530,
+          1540,
+          1560,
+          1567,
+          1573,
+          1594,
+          1670,
+          1677,
+          1689,
+          1699,
+          1713,
+          1739,
+          1798,
+          1856,
+          1882,
+          1894,
+          1941,
+          1953,
+          1956,
+          1963,
+          1965,
+          1976,
+          1983,
+          1994,
+          2037,
+          2064,
+          2072,
+          2081,
+          2091,
+          2111,
+          2129,
+          2147,
+          2176,
+          2181,
+          2183,
+          2187,
+          2189,
+          2195,
+          2292,
+          2306,
+          2671,
+          3099,
+          3106,
+          3111,
+          3119,
+          3122,
+          3128,
+          3143,
+          3145,
+          3151,
+          3157,
+          3162,
+          4299,
+          4320,
+          4330,
+          4332,
+          4893
         ],
-        "k2_out_ids": [
+        "k2_kept_ids": [
           172,
           834,
           1041,
@@ -3041,8 +3880,8 @@
       },
       "p3": {
         "strata": {
-          "kept": 54,
-          "out_of_scope": 4937,
+          "kept": 69,
+          "out_of_scope": 4922,
           "incomplete": 1
         },
         "k_tally": {
@@ -3053,16 +3892,62 @@
           "4": 1,
           "5": 46
         },
-        "k3_kept_ids": [
-          172,
-          1073,
-          1123,
-          1333,
-          1336,
-          1663,
-          2021
+        "k1_out_ids": [
+          23,
+          147,
+          496,
+          581,
+          639,
+          694,
+          697,
+          825,
+          829,
+          842,
+          1015,
+          1035,
+          1041,
+          1044,
+          1053,
+          1081,
+          1120,
+          1155,
+          1191,
+          1234,
+          1258,
+          1263,
+          1415,
+          1420,
+          1428,
+          1454,
+          1491,
+          1498,
+          1560,
+          1658,
+          1669,
+          1679,
+          1697,
+          1713,
+          1735,
+          1739,
+          1780,
+          1787,
+          1882,
+          1965,
+          1994,
+          2037,
+          2052,
+          2104,
+          2153,
+          2181,
+          2183,
+          3111,
+          3157,
+          3158,
+          3162,
+          4320,
+          4332
         ],
-        "k2_out_ids": [
+        "k2_kept_ids": [
           564,
           834,
           1063,
@@ -3082,8 +3967,8 @@
       },
       "p4": {
         "strata": {
-          "kept": 49,
-          "out_of_scope": 4943,
+          "kept": 61,
+          "out_of_scope": 4931,
           "incomplete": 0
         },
         "k_tally": {
@@ -3094,13 +3979,141 @@
           "4": 12,
           "5": 33
         },
-        "k3_kept_ids": [
-          839,
-          1123,
-          1336,
-          1425
+        "k1_out_ids": [
+          89,
+          131,
+          175,
+          210,
+          324,
+          493,
+          496,
+          534,
+          536,
+          624,
+          639,
+          681,
+          694,
+          697,
+          781,
+          825,
+          842,
+          917,
+          1063,
+          1067,
+          1068,
+          1077,
+          1094,
+          1110,
+          1118,
+          1120,
+          1145,
+          1152,
+          1155,
+          1156,
+          1162,
+          1172,
+          1181,
+          1182,
+          1191,
+          1220,
+          1226,
+          1231,
+          1243,
+          1244,
+          1258,
+          1263,
+          1267,
+          1284,
+          1345,
+          1360,
+          1362,
+          1383,
+          1390,
+          1414,
+          1419,
+          1420,
+          1428,
+          1432,
+          1438,
+          1441,
+          1450,
+          1451,
+          1453,
+          1454,
+          1457,
+          1458,
+          1467,
+          1490,
+          1493,
+          1498,
+          1503,
+          1528,
+          1530,
+          1540,
+          1545,
+          1554,
+          1560,
+          1594,
+          1658,
+          1667,
+          1669,
+          1670,
+          1689,
+          1699,
+          1713,
+          1725,
+          1739,
+          1787,
+          1798,
+          1856,
+          1882,
+          1894,
+          1941,
+          1942,
+          1953,
+          1963,
+          1965,
+          1976,
+          1977,
+          1983,
+          1994,
+          2006,
+          2037,
+          2052,
+          2072,
+          2104,
+          2111,
+          2129,
+          2144,
+          2145,
+          2147,
+          2153,
+          2176,
+          2181,
+          2183,
+          2187,
+          2189,
+          2195,
+          2292,
+          2306,
+          2671,
+          3096,
+          3099,
+          3106,
+          3111,
+          3119,
+          3128,
+          3143,
+          3151,
+          3157,
+          3162,
+          3199,
+          4320,
+          4330,
+          4332,
+          4893
         ],
-        "k2_out_ids": [
+        "k2_kept_ids": [
           23,
           172,
           1041,
@@ -3117,8 +4130,8 @@
       },
       "p5": {
         "strata": {
-          "kept": 49,
-          "out_of_scope": 4943,
+          "kept": 61,
+          "out_of_scope": 4931,
           "incomplete": 0
         },
         "k_tally": {
@@ -3129,12 +4142,76 @@
           "4": 8,
           "5": 38
         },
-        "k3_kept_ids": [
-          1123,
-          1139,
-          1336
+        "k1_out_ids": [
+          175,
+          324,
+          496,
+          639,
+          697,
+          825,
+          834,
+          842,
+          848,
+          917,
+          1067,
+          1068,
+          1081,
+          1118,
+          1136,
+          1145,
+          1152,
+          1181,
+          1182,
+          1221,
+          1253,
+          1258,
+          1263,
+          1284,
+          1345,
+          1420,
+          1428,
+          1430,
+          1441,
+          1457,
+          1458,
+          1467,
+          1491,
+          1493,
+          1498,
+          1540,
+          1554,
+          1560,
+          1669,
+          1697,
+          1713,
+          1735,
+          1780,
+          1787,
+          1911,
+          1976,
+          1983,
+          1994,
+          2037,
+          2081,
+          2129,
+          2153,
+          2181,
+          2187,
+          2189,
+          2645,
+          3096,
+          3099,
+          3111,
+          3128,
+          3143,
+          3157,
+          3162,
+          3189,
+          3454,
+          4298,
+          4893
         ],
-        "k2_out_ids": [
+        "k2_kept_ids": [
           23,
           131,
           172,

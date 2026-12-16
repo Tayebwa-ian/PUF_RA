@@ -667,6 +667,8 @@ ORDER BY c.consensus_label, g.consensus_label;
 
 **Expected Output**: 6 rows (p1_consensus, gold, n): kept/in-scope 15, kept/hybrid 11, kept/out-of-scope 1, out-of-scope/in-scope 1, out-of-scope/hybrid 4, out-of-scope/out-of-scope 18. (Kept row total 27; out-of-scope row total 23; column totals 16/15/19; no incomplete row on the gold papers.)
 
+**Historical (2026-12-16):** the gold is frozen to baseline threshold tuning only (Decision 21); this statement is retained for the provenance of the 2026-12-14 report, not for LLM validation.
+
 ## 31. Stable-Kept Across All 5 Prompts + Flip Papers
 
 **Purpose**: (a) Papers kept under all 5 prompts (stable-kept); (b) papers whose consensus label flips — kept under 1-4 prompts (and out-of-scope under the rest). Both over `llm_consensus` grouped by paper (report §5, `docs/llm_consensus.md` §9).
@@ -700,6 +702,8 @@ ORDER BY k DESC, paper_id;
 
 **Expected Output**: 23 rows (paper_id, k, consensus_label) — 6 kept rows at k=3: 1123, 1155, 1336, 1663, 1767, 1959; then 17 out-of-scope rows at k=2: 23, 172, 834, 1041, 1073, 1177, 1253, 1333, 1658, 1735, 1780, 1911, 1942, 2021, 2064, 2104, 2153.
 
+**Historical (2026-12-16):** under the amended k-rule (kept <=> k >= 2) the human-review boundary stratum is k=1; this statement documents the pre-amendment k in (2,3) boundary.
+
 ## 33. Collective Blind Spot — Gold-Kept Papers the p1 Consensus Calls Out-of-Scope
 
 **Purpose**: The gold in-scope/hybrid (gold-kept) papers that the p1 consensus labels out-of-scope — the Decision-15 recall-failure / collective blind-spot list the stratified human review must target (report §6c, `docs/llm_consensus.md` §10).
@@ -715,3 +719,5 @@ ORDER BY c.paper_id;
 ```
 
 **Expected Output**: 5 rows (paper_id, title, k, gold_label): 89 / "Re4PUF: A Reliable, Reconfigurable ReRAM-based PUF Resilient to DNN and Side Channel Attacks" / 0 / hybrid; 1044 / "Energy-{Efficient} and {Attacks} {Resilient} {PUF} {Design} {Exploiting} {VGSOT}-{MTJ}" / 0 / hybrid; 1053 / "Using {Unstable} {SRAM} {Bits} for {Physical} {Unclonable} {Function} {Applications} on {Off}-{The}-{Shelf} {SRAM}" / 1 / in-scope; 1117 / "A {Reconfigurable} {Arbiter} {MPUF} {With} {High} {Resistance} {Against} {Machine} {Learning} {Attack}" / 0 / hybrid; 1659 / "A {Novel} {PUF} {Architecture} {Against} {Non}-{Invasive} {Attacks}" / 0 / hybrid. (Paper 1053 is the only one with k>0; the other four are k=0 unanimous misses.)
+
+**Historical (2026-12-16):** the gold is frozen to baseline threshold tuning only (Decision 21); this statement is retained for the provenance of the 2026-12-14 report, not for LLM validation.

@@ -13,6 +13,12 @@ written to it. Only the standard library and ``src.consensus`` are used (no
 numpy/scipy, no new dependencies). The script is re-runnable and deterministic
 (paper_id ascending; models in CONSENSUS_RATERS order; prompts p1..p5).
 
+The 50-paper gold set (``ground_truth_consensus``) is integrity-checked on
+every run (50 rows; 16 in-scope / 15 hybrid / 19 out-of-scope): per Decision 21
+(2026-12-15) the gold is frozen to baseline threshold tuning, so it is NOT used
+for LLM validation in this report (the former gold cross-check section was
+removed 2026-12-16).
+
 Sections (one ``## N. <title>`` each):
     0. self-check          (fresh totals vs the step-4 CLI reference values)
     1. per-model profile
@@ -20,9 +26,8 @@ Sections (one ``## N. <title>`` each):
     3. two-model pairwise   (10 rater pairs x 5 prompts, Holm over 50)
     4. reasoning vs non-reasoning (hypothesis test + token association)
     5. consensus robustness across prompts
-    6. gold cross-check     (validates the consensus on the 50 gold papers)
-    7. disagreement entropy (p1, human-review triage)
-    8. sample-design inputs (Decision-15 stratification)
+    6. disagreement entropy (p1, human-review triage)
+    7. sample-design inputs (Decision-15 stratification)
 
 Usage:
     .venv/bin/python scripts/consensus_analysis.py --db results.db
@@ -72,13 +77,17 @@ NON_REASONING_MODELS: tuple[str, ...] = tuple(
 KEPT_VOTES = ("in-scope", "hybrid")
 
 # Step-4 CLI reference values that section 0 must reproduce exactly:
-#   prompt -> (kept, out-of-scope, incomplete, k=3 count, k=2 count, Fleiss kappa)
+#   prompt -> (kept, out-of-scope, incomplete, kept-at-k=3, out-at-k=2,
+#              Fleiss kappa). Under the amended k-rule (kept <=> k >= 2,
+#   Decision-15 Addendum 2026-12-16) the k=2 stratum is auto-kept, so the
+#   out-at-k=2 reference is 0 for every prompt; kept-at-k=3 and the Fleiss
+#   kappa are rule-invariant raw-vote statistics.
 REFERENCE: dict[str, tuple[int, int, int, int, int, float]] = {
-    "p1": (51, 4941, 0, 6, 17, 0.5744),
-    "p2": (51, 4941, 0, 4, 21, 0.5609),
-    "p3": (54, 4937, 1, 7, 15, 0.7092),
-    "p4": (49, 4943, 0, 4, 12, 0.5402),
-    "p5": (49, 4943, 0, 3, 12, 0.6690),
+    "p1": (68, 4924, 0, 6, 0, 0.5744),
+    "p2": (72, 4920, 0, 4, 0, 0.5609),
+    "p3": (69, 4922, 1, 7, 0, 0.7092),
+    "p4": (61, 4931, 0, 4, 0, 0.5402),
+    "p5": (61, 4931, 0, 3, 0, 0.6690),
 }
 REF_VOTE_ROWS = 124799
 REF_CONSENSUS_ROWS = 24960
@@ -135,16 +144,6 @@ def holm_map(tests: list[tuple[str, float]]) -> dict[str, dict]:
     pvals = [p for _, p in tests]
     adjusted = holm_bonferroni(pvals, labels)
     return {lab: row for lab, row in zip(labels, adjusted)}
-
-
-def cohen_kappa(binary_a: dict[int, str], binary_b: dict[int, str]) -> float:
-    """2-rater Cohen's kappa via the synthetic 2-rater Fleiss-kappa trick."""
-    common = sorted(set(binary_a) & set(binary_b))
-    votes = {
-        pid: {"rater_a": binary_a[pid], "rater_b": binary_b[pid]}
-        for pid in common
-    }
-    return fleiss_kappa(votes, ["rater_a", "rater_b"])["kappa_overall"]
 
 
 def _prompt_pairs() -> list[tuple[str, str]]:
@@ -781,90 +780,6 @@ def section_consensus_robustness(
 
 
 # ---------------------------------------------------------------------------
-# Section 6: gold cross-check
-# ---------------------------------------------------------------------------
-
-def section_gold_cross_check(
-    titles: dict[int, str], votes: dict[str, dict[int, dict[str, str]]],
-    structs: dict, gold: dict[int, str],
-) -> dict:
-    p1 = DESIGNATED_PROMPT
-    resolution = structs["resolution"]
-    p1_votes = votes[p1]
-    gold_ids = sorted(gold)
-    gold_kept = {pid: (gold[pid] in KEPT_VOTES) for pid in gold_ids}
-    n_gold_kept = sum(gold_kept.values())
-    gold_classes = ["in-scope", "hybrid", "out-of-scope"]
-
-    # (a) 2x3 table: p1 consensus x gold class
-    cons_labels = ["kept", "out-of-scope", "incomplete"]
-    matrix = {c: {g: 0 for g in gold_classes} for c in cons_labels}
-    for pid in gold_ids:
-        matrix[resolution[p1][pid]["consensus_label"]][gold[pid]] += 1
-
-    # (b) binary kept vs p1-consensus-kept 2x2 + kappa + recall/precision
-    cons_kept = {pid: (resolution[p1][pid]["consensus_label"] == "kept")
-                 for pid in gold_ids}
-    tp = sum(1 for pid in gold_ids if cons_kept[pid] and gold_kept[pid])
-    fp = sum(1 for pid in gold_ids if cons_kept[pid] and not gold_kept[pid])
-    fn = sum(1 for pid in gold_ids if not cons_kept[pid] and gold_kept[pid])
-    tn = sum(1 for pid in gold_ids if not cons_kept[pid] and not gold_kept[pid])
-    a_votes = {pid: ("kept" if cons_kept[pid] else "out-of-scope")
-               for pid in gold_ids}
-    b_votes = {pid: ("kept" if gold_kept[pid] else "out-of-scope")
-               for pid in gold_ids}
-    kappa = cohen_kappa(a_votes, b_votes)
-    recall = tp / n_gold_kept if n_gold_kept else math.nan
-    precision = tp / (tp + fp) if (tp + fp) else math.nan
-
-    # (c) collective blind spot: gold-kept papers p1-consensus calls out-of-scope
-    blind_spot = []
-    for pid in gold_ids:
-        if gold_kept[pid] and not cons_kept[pid]:
-            blind_spot.append({
-                "paper_id": pid,
-                "title": truncate_title(titles.get(pid, "")),
-                "gold_label": gold[pid],
-                "k_value": resolution[p1][pid]["k"],
-                "votes": {m: p1_votes[pid].get(m) for m in CONSENSUS_RATERS},
-            })
-
-    # (d) per-rater vs gold (p1 votes on the 50 gold papers)
-    per_rater = []
-    for model in CONSENSUS_RATERS:
-        confusion = {r: {g: 0 for g in gold_classes} for r in gold_classes}
-        rater_kept: dict[int, bool] = {}
-        for pid in gold_ids:
-            v = p1_votes[pid][model]
-            confusion[v][gold[pid]] += 1
-            rater_kept[pid] = v in KEPT_VOTES
-        rk = {pid: ("kept" if rater_kept[pid] else "out-of-scope")
-              for pid in gold_ids}
-        hit = sum(1 for pid in gold_ids if rater_kept[pid] and gold_kept[pid])
-        per_rater.append({
-            "model": model,
-            "confusion": confusion,
-            "kappa": cohen_kappa(rk, b_votes),
-            "recall_of_gold_kept": hit / n_gold_kept if n_gold_kept else math.nan,
-            "n_correct_kept": hit,
-        })
-
-    return {
-        "n_gold": len(gold_ids),
-        "gold_class_distribution": {g: sum(1 for p in gold_ids if gold[p] == g)
-                                    for g in gold_classes},
-        "n_gold_kept": n_gold_kept,
-        "matrix_2x3": matrix,
-        "binary_2x2": {"tp": tp, "fp": fp, "fn": fn, "tn": tn},
-        "cohen_kappa": kappa,
-        "recall": recall,
-        "precision": precision,
-        "blind_spot": blind_spot,
-        "per_rater": per_rater,
-    }
-
-
-# ---------------------------------------------------------------------------
 # Section 7: disagreement entropy (p1)
 # ---------------------------------------------------------------------------
 
@@ -923,22 +838,22 @@ def section_sample_design(structs: dict) -> dict:
         inc = sorted(pid for pid, res in resolution[prompt].items()
                      if res["consensus_label"] == "incomplete")
         k_tally = {k: 0 for k in range(6)}
-        k3_ids: list[int] = []
-        k2_ids: list[int] = []
+        k1_out_ids: list[int] = []
+        k2_kept_ids: list[int] = []
         for pid, res in resolution[prompt].items():
             if res["k"] is None:
                 continue
             k_tally[res["k"]] += 1
-            if res["k"] == 3:
-                k3_ids.append(pid)
+            if res["k"] == 1:
+                k1_out_ids.append(pid)
             if res["k"] == 2:
-                k2_ids.append(pid)
+                k2_kept_ids.append(pid)
         per_prompt[prompt] = {
             "strata": {"kept": len(kept), "out_of_scope": len(out),
                         "incomplete": len(inc)},
             "k_tally": k_tally,
-            "k3_kept_ids": sorted(k3_ids),
-            "k2_out_ids": sorted(k2_ids),
+            "k1_out_ids": sorted(k1_out_ids),
+            "k2_kept_ids": sorted(k2_kept_ids),
         }
     return {"per_prompt": per_prompt}
 
@@ -1207,87 +1122,10 @@ def render_markdown(results: dict) -> str:
             f"kept or out-of-scope): {inc_txt}.")
         L.append("")
 
-    # --- Section 6 ---
-    s6 = results["gold_cross_check"]
-    L.append("## 6. Gold Cross-Check")
-    L.append("")
-    L.append(
-        f"Gold set = {s6['n_gold']} papers discovered from "
-        f"`ground_truth_consensus` (class distribution: "
-        + ", ".join(f"{c}={n}" for c, n in s6["gold_class_distribution"].items())
-        + f"); gold-kept (in-scope + hybrid) = {s6['n_gold_kept']}. "
-        f"Designated prompt: **{DESIGNATED_PROMPT}**.")
-    L.append("")
-    L.append("**(a) 2×3 table** (rows = p1 consensus; cols = gold class):")
-    L.append("")
-    m = s6["matrix_2x3"]
-    gc = ["in-scope", "hybrid", "out-of-scope"]
-    rows = []
-    col_totals = {g: 0 for g in gc}
-    for cl in ["kept", "out-of-scope", "incomplete"]:
-        row_total = 0
-        for g in gc:
-            col_totals[g] += m[cl][g]
-            row_total += m[cl][g]
-        rows.append([cl] + [str(m[cl][g]) for g in gc] + [str(row_total)])
-    rows.append(["col total"] + [str(col_totals[g]) for g in gc]
-                + [str(s6["n_gold"])])
-    L.append(md_table(
-        ["p1 consensus", "in-scope", "hybrid", "out-of-scope", "row total"], rows))
-    L.append("")
-    b = s6["binary_2x2"]
-    L.append("**(b) Binary kept vs p1-consensus-kept** (2×2, over the 50 papers):")
-    L.append("")
-    L.append(md_table(
-        ["", "gold kept", "gold out"],
-        [["p1 kept", str(b["tp"]), str(b["fp"])],
-         ["p1 out", str(b["fn"]), str(b["tn"])]]))
-    L.append("")
-    L.append(
-        f"Cohen's kappa = **{f4(s6['cohen_kappa'])}**; recall of gold-kept "
-        f"({s6['n_gold_kept']}) = **{f4(s6['recall'])}**; precision = "
-        f"**{f4(s6['precision'])}**.")
-    L.append("")
-    L.append(
-        f"**(c) Collective blind spot** — gold-kept papers that p1-consensus "
-        f"calls out-of-scope (Decision-15 recall-failure list) = "
-        f"{len(s6['blind_spot'])}:")
-    L.append("")
-    if s6["blind_spot"]:
-        for bs in s6["blind_spot"]:
-            votes_txt = ", ".join(f"{m_}={bs['votes'][m_]}" for m_ in CONSENSUS_RATERS)
-            L.append(f"- **{bs['paper_id']}** (gold={bs['gold_label']}, "
-                     f"k={bs['k_value']}) — {bs['title']}")
-            L.append(f"  - votes: {votes_txt}")
-    else:
-        L.append("- (none)")
-    L.append("")
-    L.append("**(d) Per-rater vs gold** (p1 votes on the 50 papers; binary "
-             "kept-vs-gold-kept Cohen's kappa + recall of the "
-             f"{s6['n_gold_kept']} gold-kept papers):")
-    L.append("")
-    rows = [
-        [pr["model"], f4(pr["kappa"]), f4(pr["recall_of_gold_kept"]),
-         str(pr["n_correct_kept"])]
-        for pr in s6["per_rater"]]
-    L.append(md_table(
-        ["rater", "kappa", "recall(gold-kept)", "n_correct_kept"], rows))
-    L.append("")
-    L.append("3×3 confusion matrices (rater vote row × gold class column):")
-    L.append("")
-    for pr in s6["per_rater"]:
-        c = pr["confusion"]
-        rows = [[rcls] + [str(c[rcls][g]) for g in gc]
-                for rcls in ["in-scope", "hybrid", "out-of-scope"]]
-        L.append(f"_{pr['model']}_")
-        L.append("")
-        L.append(md_table(["rater \\ gold", "in-scope", "hybrid",
-                           "out-of-scope"], rows))
-        L.append("")
 
-    # --- Section 7 ---
+    # --- Section 6 ---
     s7 = results["entropy"]
-    L.append("## 7. Disagreement Entropy")
+    L.append("## 6. Disagreement Entropy")
     L.append("")
     st = s7["stats"]
     sr = s7["strata_mean_entropy"]
@@ -1311,14 +1149,15 @@ def render_markdown(results: dict) -> str:
         ["paper_id", "title", "in/hybrid/out", "entropy", "consensus"], rows))
     L.append("")
 
-    # --- Section 8 ---
+    # --- Section 7 ---
     s8 = results["sample_design"]
-    L.append("## 8. Sample-Design Inputs")
+    L.append("## 7. Sample-Design Inputs")
     L.append("")
     L.append(
-        "Per-prompt population stratum sizes, full k-tally (k=0..5), and "
-        "boundary lists for human-review priority: k=3 kept ids (kept-stratum "
-        "oversample targets) and k=2 out-of-scope ids (out-stratum priority).")
+        "Per-prompt population stratum sizes, full k-tally (k=0..5), and the "
+        "amended-rule boundary lists for human-review priority (Decision-15 "
+        "Addendum 2026-12-16): k=1 out-of-scope ids (out-stratum priority) and "
+        "k=2 kept ids (auto-kept boundary stratum).")
     L.append("")
     for prompt in DESIGNATED_PROMPTS:
         d = s8["per_prompt"][prompt]
@@ -1327,10 +1166,10 @@ def render_markdown(results: dict) -> str:
                  f"incomplete={d['strata']['incomplete']}; k-tally: "
                  + ", ".join(f"k{k}={v}" for k, v in d["k_tally"].items()))
         L.append("")
-        L.append(f"- k=3 kept ids ({len(d['k3_kept_ids'])}): "
-                 + (", ".join(str(i) for i in d["k3_kept_ids"]) or "(none)"))
-        L.append(f"- k=2 out-of-scope ids ({len(d['k2_out_ids'])}): "
-                 + (", ".join(str(i) for i in d["k2_out_ids"]) or "(none)"))
+        L.append(f"- k=1 out-of-scope ids ({len(d['k1_out_ids'])}): "
+                 + (", ".join(str(i) for i in d["k1_out_ids"]) or "(none)"))
+        L.append(f"- k=2 kept ids ({len(d['k2_kept_ids'])}): "
+                 + (", ".join(str(i) for i in d["k2_kept_ids"]) or "(none)"))
         L.append("")
     return "\n".join(L)
 
@@ -1353,7 +1192,7 @@ def build_results(db_path: Path) -> dict:
         corpus_size = conn.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
         votes = load_votes(conn)
         titles = load_titles(conn)
-        gold, gold_dist = load_gold(conn)
+        load_gold(conn)  # gold integrity hard-check (Decision 21: no LLM validation)
         structs = build_vote_structures(votes)
 
         results: dict = {
@@ -1363,7 +1202,6 @@ def build_results(db_path: Path) -> dict:
                 "corpus_size": corpus_size,
                 "raters": list(CONSENSUS_RATERS),
                 "designated_prompt": DESIGNATED_PROMPT,
-                "gold_class_distribution": gold_dist,
             },
         }
         # Section 0 hard-asserts (gold validation already hard-raised above).
@@ -1377,8 +1215,6 @@ def build_results(db_path: Path) -> dict:
                conn, structs)
         _guard("consensus_robustness", results, section_consensus_robustness,
                titles, structs)
-        _guard("gold_cross_check", results, section_gold_cross_check,
-               titles, votes, structs, gold)
         _guard("entropy", results, section_entropy, titles, structs)
         _guard("sample_design", results, section_sample_design, structs)
         return results

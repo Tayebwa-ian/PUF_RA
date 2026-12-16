@@ -1,6 +1,6 @@
 # LLM-Consensus Analysis Report (Decision 15)
 
-- Generated (UTC): 2026-12-14T21:29:04.957605+00:00
+- Generated (UTC): 2026-12-16T04:58:57.395729+00:00
 - Database: results.db (opened read-only)
 - Corpus size: 4992 papers
 - Rater panel: qwen38-27b, gemma4-31b-it, gpt-oss-120b, mistral-small-4, llama-4-scout
@@ -12,11 +12,11 @@ Fresh per-prompt totals (recomputed from raw votes) versus the step-4 CLI refere
 
 | prompt | kept | out | incomplete | k3 | k2 | kappa | OK |
 |---|---|---|---|---|---|---|---|
-| p1 | 51 | 4941 | 0 | 6 | 17 | 0.5744 | OK |
-| p2 | 51 | 4941 | 0 | 4 | 21 | 0.5609 | OK |
-| p3 | 54 | 4937 | 1 | 7 | 15 | 0.7092 | OK |
-| p4 | 49 | 4943 | 0 | 4 | 12 | 0.5402 | OK |
-| p5 | 49 | 4943 | 0 | 3 | 12 | 0.6690 | OK |
+| p1 | 68 | 4924 | 0 | 6 | 0 | 0.5744 | OK |
+| p2 | 72 | 4920 | 0 | 4 | 0 | 0.5609 | OK |
+| p3 | 69 | 4922 | 1 | 7 | 0 | 0.7092 | OK |
+| p4 | 61 | 4931 | 0 | 4 | 0 | 0.5402 | OK |
+| p5 | 61 | 4931 | 0 | 3 | 0 | 0.6690 | OK |
 
 ## 1. Per-Model Profile
 
@@ -318,178 +318,155 @@ Excluded token rows (NULL/zero) by reasoning model: qwen38-27b: 0+0 NULL, 0+0 ze
 
 ## 5. Consensus Robustness Across Prompts
 
-Over 4992 papers (5 consensus rows each): **STABLE-KEPT** (kept under all 5) = 49; **STABLE-OUT** (out-of-scope under all 5) = 4936. stable-kept ∩ stable-out is empty (asserted).
+Over 4992 papers (5 consensus rows each): **STABLE-KEPT** (kept under all 5) = 52; **STABLE-OUT** (out-of-scope under all 5) = 4901. stable-kept ∩ stable-out is empty (asserted).
 
 **Distribution of papers kept under exactly m prompts:**
 
 | kept under exactly m prompts | count |
 |---|---|
-| 0 | 4937 |
-| 1 | 4 |
-| 2 | 1 |
-| 3 | 1 |
-| 4 | 0 |
-| 5 | 49 |
+| 0 | 4902 |
+| 1 | 20 |
+| 2 | 6 |
+| 3 | 9 |
+| 4 | 3 |
+| 5 | 52 |
 
-**Papers whose consensus label FLIPS between prompts** (resolved kept under ≥1 prompt and out-of-scope under ≥1 other) = 6:
+**Papers whose consensus label FLIPS between prompts** (resolved kept under ≥1 prompt and out-of-scope under ≥1 other) = 38:
 
-- **172** — PhasePrint: Exposing Cloud FPGA Fingerprints by Inducing Timing Faults at Runti…
-  - p1=out-of-scope(k=2), p2=out-of-scope(k=2), p3=kept(k=3), p4=out-of-scope(k=2), p5=out-of-scope(k=2)
-- **1073** — A {Spintronics} {Memory} {PUF} for {Resilience} {Against} {Cloning} {Counterfei…
-  - p1=out-of-scope(k=2), p2=out-of-scope(k=2), p3=kept(k=3), p4=out-of-scope(k=2), p5=out-of-scope(k=2)
+- **23** — Attacking the Protections of Hardware using Trojan-Assisted Meta Attacks
+  - p1=kept(k=2), p2=out-of-scope(k=1), p3=out-of-scope(k=1), p4=kept(k=2), p5=kept(k=2)
+- **131** — SRAM Has No Chill: Exploiting Power Domain Separation to Steal On-Chip Secrets
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=1), p3=out-of-scope(k=0), p4=out-of-scope(k=1), p5=kept(k=2)
+- **564** — Machine learning and hardware security: challenges and opportunities
+  - p1=out-of-scope(k=0), p2=out-of-scope(k=0), p3=kept(k=2), p4=out-of-scope(k=0), p5=out-of-scope(k=0)
+- **834** — Hybrid side-channel/machine-learning attacks on PUFs: a new threat?
+  - p1=kept(k=2), p2=kept(k=2), p3=kept(k=2), p4=out-of-scope(k=0), p5=out-of-scope(k=1)
+- **1041** — {PUFMon}: {Security} monitoring of {FPGAs} using physically unclonable functions
+  - p1=kept(k=2), p2=kept(k=2), p3=out-of-scope(k=1), p4=kept(k=2), p5=out-of-scope(k=0)
+- **1063** — Performance of silicon {OPUFs} under variable input losses
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=1), p3=kept(k=2), p4=out-of-scope(k=1), p5=kept(k=2)
+- **1067** — A {Modeling} {Attack} {Resistant} {Scheme} {Based} on {Fault} {Injection}
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=1), p3=kept(k=2), p4=out-of-scope(k=1), p5=out-of-scope(k=1)
+- **1068** — Fault {Tolerant} {Implementations} of {Delay}-{Based} {Physically} {Unclonable}…
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=1), p3=kept(k=2), p4=out-of-scope(k=1), p5=out-of-scope(k=1)
+- **1117** — A {Reconfigurable} {Arbiter} {MPUF} {With} {High} {Resistance} {Against} {Machi…
+  - p1=out-of-scope(k=0), p2=out-of-scope(k=0), p3=kept(k=2), p4=out-of-scope(k=0), p5=out-of-scope(k=0)
+- **1118** — Fresh re-keying with strong {PUFs}: {A} new approach to side-channel security
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=1), p3=kept(k=2), p4=out-of-scope(k=1), p5=out-of-scope(k=1)
 - **1155** — Testing {Techniques} for {Hardware} {Security}
-  - p1=kept(k=3), p2=out-of-scope(k=2), p3=out-of-scope(k=1), p4=out-of-scope(k=1), p5=out-of-scope(k=2)
-- **1333** — Capture the {Pulse}: {Impact} of {FPGA} {Resource} {Utilization} on {EM} {Fault…
-  - p1=out-of-scope(k=2), p2=kept(k=4), p3=kept(k=3), p4=out-of-scope(k=2), p5=out-of-scope(k=2)
+  - p1=kept(k=3), p2=kept(k=2), p3=out-of-scope(k=1), p4=out-of-scope(k=1), p5=kept(k=2)
+- **1162** — Rapid {Identification} and {Characterization} of {Laser} {Injected} {Clock} {Fa…
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=1), p3=out-of-scope(k=0), p4=out-of-scope(k=1), p5=kept(k=2)
+- **1177** — A {SC} {PUF} {Standard} {Cell} {Used} for {Key} {Generation} and {Anti}-{Invasi…
+  - p1=kept(k=2), p2=kept(k=2), p3=kept(k=2), p4=kept(k=2), p5=out-of-scope(k=0)
+- **1253** — The {Key} is {Left} under the {Mat}: {On} the {Inappropriate} {Security} {Assum…
+  - p1=kept(k=2), p2=kept(k=2), p3=out-of-scope(k=0), p4=kept(k=2), p5=out-of-scope(k=1)
+- **1362** — {FPHammer}: {A} {Device} {Identification} {Framework} based on {DRAM} {Fingerpr…
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=0), p3=kept(k=2), p4=out-of-scope(k=1), p5=out-of-scope(k=0)
+- **1554** — Fault Recovery from Multi-Tenant FPGA Voltage Attacks
+  - p1=out-of-scope(k=1), p2=kept(k=2), p3=out-of-scope(k=0), p4=out-of-scope(k=1), p5=out-of-scope(k=1)
+- **1658** — Reversible {Logic}-based {RO}-{PUF} {Architecture} with {Enhanced} {Security} {…
+  - p1=kept(k=2), p2=kept(k=2), p3=out-of-scope(k=1), p4=out-of-scope(k=1), p5=out-of-scope(k=0)
 - **1663** — Side-{Channel} {Resistance} {Evaluation} {Method} using {Statistical} {Tests} f…
-  - p1=kept(k=3), p2=kept(k=3), p3=kept(k=3), p4=out-of-scope(k=2), p5=out-of-scope(k=0)
+  - p1=kept(k=3), p2=kept(k=3), p3=kept(k=3), p4=kept(k=2), p5=out-of-scope(k=0)
+- **1677** — Analyzing {Side}-{Channel} {Attack} {Vulnerabilities} at {RTL}
+  - p1=out-of-scope(k=0), p2=out-of-scope(k=1), p3=kept(k=2), p4=out-of-scope(k=0), p5=out-of-scope(k=0)
+- **1697** — Countermeasure of {Lightweight} {Physical} {Unclonable} {Function} {Against} {S…
+  - p1=out-of-scope(k=1), p2=kept(k=2), p3=out-of-scope(k=1), p4=kept(k=2), p5=out-of-scope(k=1)
+- **1735** — Hardware {Trojan} {Detection} employing {Machine} {Learning}, {Physical} {Unclo…
+  - p1=kept(k=2), p2=kept(k=2), p3=out-of-scope(k=1), p4=kept(k=2), p5=out-of-scope(k=1)
+- **1739** — Security {Evaluation} of {Feed}-{Forward} {Interpose} {PUF} {Against} {Modellin…
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=1), p3=out-of-scope(k=1), p4=out-of-scope(k=1), p5=kept(k=2)
+- **1780** — Veritas-{PUF}: {A} {Countermeasure} against {X}-{Ray} {Tampering} and {Side} {C…
+  - p1=kept(k=2), p2=kept(k=2), p3=out-of-scope(k=1), p4=kept(k=2), p5=out-of-scope(k=1)
+- **1787** — High-{Speed} {Ring} {Oscillator} based {Sensors} for {Remote} {Side}-{Channel} …
+  - p1=out-of-scope(k=1), p2=kept(k=2), p3=out-of-scope(k=1), p4=out-of-scope(k=1), p5=out-of-scope(k=1)
+- **1877** — Complete {Security} {Analysis} on {Event}-{Based} {Dynamic} {Protocol} for {Con…
+  - p1=out-of-scope(k=0), p2=kept(k=2), p3=out-of-scope(k=0), p4=out-of-scope(k=0), p5=out-of-scope(k=0)
+- **1911** — Hybrid side-channel/machine-learning attacks on {PUFs}: {A} new threat?
+  - p1=kept(k=2), p2=kept(k=2), p3=kept(k=2), p4=out-of-scope(k=0), p5=out-of-scope(k=1)
+- **1933** — {TQ}-{SPUF}: {A} {Software} {PUF} {Design} {Based} on {HEVC} {Transform} and {Q…
+  - p1=out-of-scope(k=0), p2=out-of-scope(k=0), p3=kept(k=2), p4=out-of-scope(k=0), p5=out-of-scope(k=0)
+- **1942** — Electromagnetic analysis on ring oscillator-based true random number generators
+  - p1=kept(k=2), p2=kept(k=2), p3=out-of-scope(k=0), p4=out-of-scope(k=1), p5=out-of-scope(k=0)
 - **2021** — {FPGA} implementation technique for power consumption aware tamper resistance a…
-  - p1=out-of-scope(k=2), p2=out-of-scope(k=2), p3=kept(k=3), p4=out-of-scope(k=2), p5=out-of-scope(k=0)
+  - p1=kept(k=2), p2=kept(k=2), p3=kept(k=3), p4=kept(k=2), p5=out-of-scope(k=0)
+- **2064** — H-field probe {Detection} {Method} under {Supply} {Voltage} {Fluctuation} using…
+  - p1=kept(k=2), p2=out-of-scope(k=1), p3=out-of-scope(k=0), p4=out-of-scope(k=0), p5=out-of-scope(k=0)
+- **2104** — Efficient {Transfer} {Learning} on {Modeling} {Physical} {Unclonable} {Function…
+  - p1=kept(k=2), p2=kept(k=2), p3=out-of-scope(k=1), p4=out-of-scope(k=1), p5=kept(k=2)
+- **2111** — Circumventing {Uniqueness} of {XOR} {Arbiter} {PUFs}
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=1), p3=kept(k=2), p4=out-of-scope(k=1), p5=kept(k=2)
+- **2145** — Randomness {Evaluation} {Method} of an {RO}-{Based} {TRNG} {Using} {Amplitude} …
+  - p1=out-of-scope(k=0), p2=kept(k=2), p3=out-of-scope(k=0), p4=out-of-scope(k=1), p5=out-of-scope(k=0)
+- **2153** — Pulsed {Electromagnetic} {Fault} {Injection} on {Ro}-{Based} {True} {Random} {N…
+  - p1=kept(k=2), p2=kept(k=2), p3=out-of-scope(k=1), p4=out-of-scope(k=1), p5=out-of-scope(k=1)
+- **2183** — Single-{Event} {Transient} {Induced} {Harmonic} {Errors} in {Digitally} {Contro…
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=1), p3=out-of-scope(k=1), p4=out-of-scope(k=1), p5=kept(k=2)
+- **3116** — Performance Impact of Magnetic and Thermal Attack on STTRAM and Low-Overhead Mi…
+  - p1=out-of-scope(k=0), p2=kept(k=2), p3=out-of-scope(k=0), p4=out-of-scope(k=0), p5=out-of-scope(k=0)
+- **3143** — Evaluation of the Sensitivity of RRAM Cells to Optical Fault Injection Attacks
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=1), p3=kept(k=2), p4=out-of-scope(k=1), p5=out-of-scope(k=1)
+- **4330** — Electromagnetic radiation-based IC device identification and verification using…
+  - p1=out-of-scope(k=1), p2=out-of-scope(k=1), p3=kept(k=2), p4=out-of-scope(k=1), p5=out-of-scope(k=0)
 
 Incomplete paper(s) (a rater vote missing, so never counted as kept or out-of-scope): paper 4973 (p3) — Towards Explaining Epsilon: A Worst-Case Study of Differential Privacy Risks.
 
-## 6. Gold Cross-Check
+## 6. Disagreement Entropy
 
-Gold set = 50 papers discovered from `ground_truth_consensus` (class distribution: in-scope=16, hybrid=15, out-of-scope=19); gold-kept (in-scope + hybrid) = 31. Designated prompt: **p1**.
-
-**(a) 2×3 table** (rows = p1 consensus; cols = gold class):
-
-| p1 consensus | in-scope | hybrid | out-of-scope | row total |
-|---|---|---|---|---|
-| kept | 15 | 11 | 1 | 27 |
-| out-of-scope | 1 | 4 | 18 | 23 |
-| incomplete | 0 | 0 | 0 | 0 |
-| col total | 16 | 15 | 19 | 50 |
-
-**(b) Binary kept vs p1-consensus-kept** (2×2, over the 50 papers):
-
-|  | gold kept | gold out |
-|---|---|---|
-| p1 kept | 26 | 1 |
-| p1 out | 5 | 18 |
-
-Cohen's kappa = **0.7537**; recall of gold-kept (31) = **0.8387**; precision = **0.9630**.
-
-**(c) Collective blind spot** — gold-kept papers that p1-consensus calls out-of-scope (Decision-15 recall-failure list) = 5:
-
-- **89** (gold=hybrid, k=0) — Re4PUF: A Reliable, Reconfigurable ReRAM-based PUF Resilient to DNN and Side Ch…
-  - votes: qwen38-27b=out-of-scope, gemma4-31b-it=out-of-scope, gpt-oss-120b=out-of-scope, mistral-small-4=out-of-scope, llama-4-scout=out-of-scope
-- **1044** (gold=hybrid, k=0) — Energy-{Efficient} and {Attacks} {Resilient} {PUF} {Design} {Exploiting} {VGSOT…
-  - votes: qwen38-27b=out-of-scope, gemma4-31b-it=out-of-scope, gpt-oss-120b=out-of-scope, mistral-small-4=out-of-scope, llama-4-scout=out-of-scope
-- **1053** (gold=in-scope, k=1) — Using {Unstable} {SRAM} {Bits} for {Physical} {Unclonable} {Function} {Applicat…
-  - votes: qwen38-27b=out-of-scope, gemma4-31b-it=out-of-scope, gpt-oss-120b=out-of-scope, mistral-small-4=in-scope, llama-4-scout=out-of-scope
-- **1117** (gold=hybrid, k=0) — A {Reconfigurable} {Arbiter} {MPUF} {With} {High} {Resistance} {Against} {Machi…
-  - votes: qwen38-27b=out-of-scope, gemma4-31b-it=out-of-scope, gpt-oss-120b=out-of-scope, mistral-small-4=out-of-scope, llama-4-scout=out-of-scope
-- **1659** (gold=hybrid, k=0) — A {Novel} {PUF} {Architecture} {Against} {Non}-{Invasive} {Attacks}
-  - votes: qwen38-27b=out-of-scope, gemma4-31b-it=out-of-scope, gpt-oss-120b=out-of-scope, mistral-small-4=out-of-scope, llama-4-scout=out-of-scope
-
-**(d) Per-rater vs gold** (p1 votes on the 50 papers; binary kept-vs-gold-kept Cohen's kappa + recall of the 31 gold-kept papers):
-
-| rater | kappa | recall(gold-kept) | n_correct_kept |
-|---|---|---|---|
-| qwen38-27b | 0.6753 | 0.7742 | 24 |
-| gemma4-31b-it | 0.7537 | 0.8387 | 26 |
-| gpt-oss-120b | 0.7144 | 0.8065 | 25 |
-| mistral-small-4 | 0.7537 | 0.8387 | 26 |
-| llama-4-scout | 0.7537 | 0.8387 | 26 |
-
-3×3 confusion matrices (rater vote row × gold class column):
-
-_qwen38-27b_
-
-| rater \ gold | in-scope | hybrid | out-of-scope |
-|---|---|---|---|
-| in-scope | 13 | 0 | 1 |
-| hybrid | 0 | 11 | 0 |
-| out-of-scope | 3 | 4 | 18 |
-
-_gemma4-31b-it_
-
-| rater \ gold | in-scope | hybrid | out-of-scope |
-|---|---|---|---|
-| in-scope | 15 | 0 | 0 |
-| hybrid | 0 | 11 | 1 |
-| out-of-scope | 1 | 4 | 18 |
-
-_gpt-oss-120b_
-
-| rater \ gold | in-scope | hybrid | out-of-scope |
-|---|---|---|---|
-| in-scope | 14 | 0 | 0 |
-| hybrid | 0 | 11 | 1 |
-| out-of-scope | 2 | 4 | 18 |
-
-_mistral-small-4_
-
-| rater \ gold | in-scope | hybrid | out-of-scope |
-|---|---|---|---|
-| in-scope | 15 | 0 | 0 |
-| hybrid | 0 | 11 | 1 |
-| out-of-scope | 1 | 4 | 18 |
-
-_llama-4-scout_
-
-| rater \ gold | in-scope | hybrid | out-of-scope |
-|---|---|---|---|
-| in-scope | 15 | 2 | 0 |
-| hybrid | 0 | 9 | 1 |
-| out-of-scope | 1 | 4 | 18 |
-
-## 7. Disagreement Entropy
-
-Shannon entropy (bits) of the 3-class vote-count distribution, p1, complete papers only (4992). min=0.0000, median=0.0000, p90=0.0000, max=1.5219. Mean entropy by consensus stratum: kept=0.2793 (n=51), out-of-scope=0.0205 (n=4941).
+Shannon entropy (bits) of the 3-class vote-count distribution, p1, complete papers only (4992). min=0.0000, median=0.0000, p90=0.0000, max=1.5219. Mean entropy by consensus stratum: kept=0.4640 (n=68), out-of-scope=0.0170 (n=4924).
 
 **Top-20 highest-entropy papers** (panel most split → priority human-review candidates for Decision-15 stratified sampling):
 
 | paper_id | title | in/hybrid/out | entropy | consensus |
 |---|---|---|---|---|
 | 1959 | Side channel modeling attacks on 65nm arbiter {PUFs} exploiting {CMOS} device n… | 2/1/2 | 1.5219 | kept |
-| 172 | PhasePrint: Exposing Cloud FPGA Fingerprints by Inducing Timing Faults at Runti… | 1/1/3 | 1.3710 | out-of-scope |
-| 1658 | Reversible {Logic}-based {RO}-{PUF} {Architecture} with {Enhanced} {Security} {… | 1/1/3 | 1.3710 | out-of-scope |
+| 172 | PhasePrint: Exposing Cloud FPGA Fingerprints by Inducing Timing Faults at Runti… | 1/1/3 | 1.3710 | kept |
+| 1658 | Reversible {Logic}-based {RO}-{PUF} {Architecture} with {Enhanced} {Security} {… | 1/1/3 | 1.3710 | kept |
 | 2156 | {PUFs} {Physical} {Learning}: {Accelerating} the {Enrollment} via {Delay}-{Base… | 1/3/1 | 1.3710 | kept |
-| 23 | Attacking the Protections of Hardware using Trojan-Assisted Meta Attacks | 2/0/3 | 0.9710 | out-of-scope |
-| 834 | Hybrid side-channel/machine-learning attacks on PUFs: a new threat? | 0/2/3 | 0.9710 | out-of-scope |
-| 1041 | {PUFMon}: {Security} monitoring of {FPGAs} using physically unclonable functions | 2/0/3 | 0.9710 | out-of-scope |
-| 1073 | A {Spintronics} {Memory} {PUF} for {Resilience} {Against} {Cloning} {Counterfei… | 2/0/3 | 0.9710 | out-of-scope |
+| 23 | Attacking the Protections of Hardware using Trojan-Assisted Meta Attacks | 2/0/3 | 0.9710 | kept |
+| 834 | Hybrid side-channel/machine-learning attacks on PUFs: a new threat? | 0/2/3 | 0.9710 | kept |
+| 1041 | {PUFMon}: {Security} monitoring of {FPGAs} using physically unclonable functions | 2/0/3 | 0.9710 | kept |
+| 1073 | A {Spintronics} {Memory} {PUF} for {Resilience} {Against} {Cloning} {Counterfei… | 2/0/3 | 0.9710 | kept |
 | 1123 | Early {RTL} {Analysis} for {SCA} {Vulnerability} in {Fuzzy} {Extractors} of {Me… | 3/0/2 | 0.9710 | kept |
 | 1155 | Testing {Techniques} for {Hardware} {Security} | 3/0/2 | 0.9710 | kept |
-| 1177 | A {SC} {PUF} {Standard} {Cell} {Used} for {Key} {Generation} and {Anti}-{Invasi… | 2/0/3 | 0.9710 | out-of-scope |
-| 1253 | The {Key} is {Left} under the {Mat}: {On} the {Inappropriate} {Security} {Assum… | 2/0/3 | 0.9710 | out-of-scope |
-| 1333 | Capture the {Pulse}: {Impact} of {FPGA} {Resource} {Utilization} on {EM} {Fault… | 2/0/3 | 0.9710 | out-of-scope |
+| 1177 | A {SC} {PUF} {Standard} {Cell} {Used} for {Key} {Generation} and {Anti}-{Invasi… | 2/0/3 | 0.9710 | kept |
+| 1253 | The {Key} is {Left} under the {Mat}: {On} the {Inappropriate} {Security} {Assum… | 2/0/3 | 0.9710 | kept |
+| 1333 | Capture the {Pulse}: {Impact} of {FPGA} {Resource} {Utilization} on {EM} {Fault… | 2/0/3 | 0.9710 | kept |
 | 1336 | Harmonic {Response} of {Ring} {Oscillators} under {Single} {ElectroMagnetic} {P… | 3/0/2 | 0.9710 | kept |
 | 1663 | Side-{Channel} {Resistance} {Evaluation} {Method} using {Statistical} {Tests} f… | 3/0/2 | 0.9710 | kept |
-| 1735 | Hardware {Trojan} {Detection} employing {Machine} {Learning}, {Physical} {Unclo… | 0/2/3 | 0.9710 | out-of-scope |
+| 1735 | Hardware {Trojan} {Detection} employing {Machine} {Learning}, {Physical} {Unclo… | 0/2/3 | 0.9710 | kept |
 | 1767 | Effect of {Aging} on {PUF} {Modeling} {Attacks} based on {Power} {Side}-{Channe… | 0/3/2 | 0.9710 | kept |
-| 1780 | Veritas-{PUF}: {A} {Countermeasure} against {X}-{Ray} {Tampering} and {Side} {C… | 2/0/3 | 0.9710 | out-of-scope |
-| 1911 | Hybrid side-channel/machine-learning attacks on {PUFs}: {A} new threat? | 0/2/3 | 0.9710 | out-of-scope |
-| 1942 | Electromagnetic analysis on ring oscillator-based true random number generators | 2/0/3 | 0.9710 | out-of-scope |
+| 1780 | Veritas-{PUF}: {A} {Countermeasure} against {X}-{Ray} {Tampering} and {Side} {C… | 2/0/3 | 0.9710 | kept |
+| 1911 | Hybrid side-channel/machine-learning attacks on {PUFs}: {A} new threat? | 0/2/3 | 0.9710 | kept |
+| 1942 | Electromagnetic analysis on ring oscillator-based true random number generators | 2/0/3 | 0.9710 | kept |
 
-## 8. Sample-Design Inputs
+## 7. Sample-Design Inputs
 
-Per-prompt population stratum sizes, full k-tally (k=0..5), and boundary lists for human-review priority: k=3 kept ids (kept-stratum oversample targets) and k=2 out-of-scope ids (out-stratum priority).
+Per-prompt population stratum sizes, full k-tally (k=0..5), and the amended-rule boundary lists for human-review priority (Decision-15 Addendum 2026-12-16): k=1 out-of-scope ids (out-stratum priority) and k=2 kept ids (auto-kept boundary stratum).
 
-**p1** — strata: kept=51, out-of-scope=4941, incomplete=0; k-tally: k0=4808, k1=116, k2=17, k3=6, k4=7, k5=38
+**p1** — strata: kept=68, out-of-scope=4924, incomplete=0; k-tally: k0=4808, k1=116, k2=17, k3=6, k4=7, k5=38
 
-- k=3 kept ids (6): 1123, 1155, 1336, 1663, 1767, 1959
-- k=2 out-of-scope ids (17): 23, 172, 834, 1041, 1073, 1177, 1253, 1333, 1658, 1735, 1780, 1911, 1942, 2021, 2064, 2104, 2153
+- k=1 out-of-scope ids (116): 131, 175, 210, 324, 496, 534, 536, 581, 624, 639, 694, 697, 825, 842, 917, 1053, 1054, 1063, 1067, 1068, 1077, 1094, 1098, 1118, 1120, 1141, 1145, 1152, 1156, 1162, 1181, 1182, 1185, 1191, 1220, 1231, 1258, 1263, 1267, 1284, 1309, 1345, 1362, 1384, 1390, 1414, 1420, 1432, 1441, 1448, 1450, 1451, 1453, 1454, 1457, 1458, 1467, 1490, 1493, 1498, 1503, 1528, 1530, 1540, 1554, 1557, 1594, 1670, 1689, 1697, 1699, 1713, 1739, 1787, 1798, 1882, 1894, 1941, 1953, 1956, 1963, 1965, 1976, 1983, 1987, 1994, 2037, 2072, 2081, 2111, 2129, 2147, 2176, 2181, 2183, 2187, 2189, 2195, 2292, 2306, 2671, 3099, 3111, 3122, 3128, 3143, 3145, 3151, 3157, 3162, 3199, 4299, 4320, 4330, 4332, 4893
+- k=2 kept ids (17): 23, 172, 834, 1041, 1073, 1177, 1253, 1333, 1658, 1735, 1780, 1911, 1942, 2021, 2064, 2104, 2153
 
-**p2** — strata: kept=51, out-of-scope=4941, incomplete=0; k-tally: k0=4798, k1=122, k2=21, k3=4, k4=9, k5=38
+**p2** — strata: kept=72, out-of-scope=4920, incomplete=0; k-tally: k0=4798, k1=122, k2=21, k3=4, k4=9, k5=38
 
-- k=3 kept ids (4): 839, 1425, 1663, 1767
-- k=2 out-of-scope ids (21): 172, 834, 1041, 1073, 1155, 1177, 1253, 1554, 1658, 1697, 1735, 1780, 1787, 1877, 1911, 1942, 2021, 2104, 2145, 2153, 3116
+- k=1 out-of-scope ids (122): 23, 131, 175, 210, 324, 496, 534, 536, 581, 624, 639, 694, 697, 771, 825, 842, 917, 1053, 1054, 1063, 1067, 1068, 1077, 1094, 1118, 1120, 1145, 1152, 1156, 1162, 1181, 1182, 1185, 1191, 1192, 1220, 1226, 1231, 1258, 1263, 1267, 1309, 1345, 1360, 1384, 1390, 1414, 1420, 1428, 1432, 1441, 1448, 1450, 1451, 1453, 1454, 1457, 1458, 1467, 1490, 1493, 1498, 1503, 1509, 1528, 1530, 1540, 1560, 1567, 1573, 1594, 1670, 1677, 1689, 1699, 1713, 1739, 1798, 1856, 1882, 1894, 1941, 1953, 1956, 1963, 1965, 1976, 1983, 1994, 2037, 2064, 2072, 2081, 2091, 2111, 2129, 2147, 2176, 2181, 2183, 2187, 2189, 2195, 2292, 2306, 2671, 3099, 3106, 3111, 3119, 3122, 3128, 3143, 3145, 3151, 3157, 3162, 4299, 4320, 4330, 4332, 4893
+- k=2 kept ids (21): 172, 834, 1041, 1073, 1155, 1177, 1253, 1554, 1658, 1697, 1735, 1780, 1787, 1877, 1911, 1942, 2021, 2104, 2145, 2153, 3116
 
-**p3** — strata: kept=54, out-of-scope=4937, incomplete=1; k-tally: k0=4869, k1=53, k2=15, k3=7, k4=1, k5=46
+**p3** — strata: kept=69, out-of-scope=4922, incomplete=1; k-tally: k0=4869, k1=53, k2=15, k3=7, k4=1, k5=46
 
-- k=3 kept ids (7): 172, 1073, 1123, 1333, 1336, 1663, 2021
-- k=2 out-of-scope ids (15): 564, 834, 1063, 1067, 1068, 1117, 1118, 1177, 1362, 1677, 1911, 1933, 2111, 3143, 4330
+- k=1 out-of-scope ids (53): 23, 147, 496, 581, 639, 694, 697, 825, 829, 842, 1015, 1035, 1041, 1044, 1053, 1081, 1120, 1155, 1191, 1234, 1258, 1263, 1415, 1420, 1428, 1454, 1491, 1498, 1560, 1658, 1669, 1679, 1697, 1713, 1735, 1739, 1780, 1787, 1882, 1965, 1994, 2037, 2052, 2104, 2153, 2181, 2183, 3111, 3157, 3158, 3162, 4320, 4332
+- k=2 kept ids (15): 564, 834, 1063, 1067, 1068, 1117, 1118, 1177, 1362, 1677, 1911, 1933, 2111, 3143, 4330
 
-**p4** — strata: kept=49, out-of-scope=4943, incomplete=0; k-tally: k0=4799, k1=132, k2=12, k3=4, k4=12, k5=33
+**p4** — strata: kept=61, out-of-scope=4931, incomplete=0; k-tally: k0=4799, k1=132, k2=12, k3=4, k4=12, k5=33
 
-- k=3 kept ids (4): 839, 1123, 1336, 1425
-- k=2 out-of-scope ids (12): 23, 172, 1041, 1073, 1177, 1253, 1333, 1663, 1697, 1735, 1780, 2021
+- k=1 out-of-scope ids (132): 89, 131, 175, 210, 324, 493, 496, 534, 536, 624, 639, 681, 694, 697, 781, 825, 842, 917, 1063, 1067, 1068, 1077, 1094, 1110, 1118, 1120, 1145, 1152, 1155, 1156, 1162, 1172, 1181, 1182, 1191, 1220, 1226, 1231, 1243, 1244, 1258, 1263, 1267, 1284, 1345, 1360, 1362, 1383, 1390, 1414, 1419, 1420, 1428, 1432, 1438, 1441, 1450, 1451, 1453, 1454, 1457, 1458, 1467, 1490, 1493, 1498, 1503, 1528, 1530, 1540, 1545, 1554, 1560, 1594, 1658, 1667, 1669, 1670, 1689, 1699, 1713, 1725, 1739, 1787, 1798, 1856, 1882, 1894, 1941, 1942, 1953, 1963, 1965, 1976, 1977, 1983, 1994, 2006, 2037, 2052, 2072, 2104, 2111, 2129, 2144, 2145, 2147, 2153, 2176, 2181, 2183, 2187, 2189, 2195, 2292, 2306, 2671, 3096, 3099, 3106, 3111, 3119, 3128, 3143, 3151, 3157, 3162, 3199, 4320, 4330, 4332, 4893
+- k=2 kept ids (12): 23, 172, 1041, 1073, 1177, 1253, 1333, 1663, 1697, 1735, 1780, 2021
 
-**p5** — strata: kept=49, out-of-scope=4943, incomplete=0; k-tally: k0=4864, k1=67, k2=12, k3=3, k4=8, k5=38
+**p5** — strata: kept=61, out-of-scope=4931, incomplete=0; k-tally: k0=4864, k1=67, k2=12, k3=3, k4=8, k5=38
 
-- k=3 kept ids (3): 1123, 1139, 1336
-- k=2 out-of-scope ids (12): 23, 131, 172, 1063, 1073, 1155, 1162, 1333, 1739, 2104, 2111, 2183
+- k=1 out-of-scope ids (67): 175, 324, 496, 639, 697, 825, 834, 842, 848, 917, 1067, 1068, 1081, 1118, 1136, 1145, 1152, 1181, 1182, 1221, 1253, 1258, 1263, 1284, 1345, 1420, 1428, 1430, 1441, 1457, 1458, 1467, 1491, 1493, 1498, 1540, 1554, 1560, 1669, 1697, 1713, 1735, 1780, 1787, 1911, 1976, 1983, 1994, 2037, 2081, 2129, 2153, 2181, 2187, 2189, 2645, 3096, 3099, 3111, 3128, 3143, 3157, 3162, 3189, 3454, 4298, 4893
+- k=2 kept ids (12): 23, 131, 172, 1063, 1073, 1155, 1162, 1333, 1739, 2104, 2111, 2183
 
