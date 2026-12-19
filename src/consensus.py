@@ -70,6 +70,8 @@ __all__ = [
     "ModelCoverage",
     "apply_k_rule",
     "collect_votes",
+    "cohens_kappa",
+    "exact_binomial_ci",
     "fisher_exact",
     "find_rater_run",
     "fleiss_kappa",
@@ -79,6 +81,7 @@ __all__ = [
     "mcnemar",
     "pairwise_confusion",
     "resolve_corpus",
+    "screening_errors",
     "shannon_entropy",
     "store_consensus",
 ]
@@ -1015,3 +1018,252 @@ def shannon_entropy(counts: dict[str, int]) -> float:
             probability = count / total
             entropy -= probability * math.log2(probability)
     return entropy
+
+
+def cohens_kappa(labels_a: list[str], labels_b: list[str]) -> float:
+    """Multi-class Cohen's kappa for exactly 2 raters over the same units.
+
+    ``labels_a[i]`` and ``labels_b[i]`` are rater A's and rater B's label
+    for unit ``i`` (the two lists are aligned by position). With
+    ``n = len(labels_a)``:
+
+    - ``p_o`` = fraction of units with equal labels,
+    - ``p_e`` = sum over categories ``c`` of
+      ``(count_a[c] * count_b[c]) / n^2`` (the chance-agreement
+      probability),
+    - ``kappa = (p_o - p_e) / (1 - p_e)``.
+
+    Mirrors the module's degenerate-limit convention (see
+    :func:`_fleiss_counts`): when every unit is a perfect agreement and the
+    expected agreement also saturates (``p_o == p_e == 1.0``), the kappa
+    fraction is ``0/0`` and its limit, ``1.0``, is returned.
+
+    Args:
+        labels_a: Rater A's labels (non-empty).
+        labels_b: Rater B's labels (non-empty, same length as ``labels_a``).
+
+    Returns:
+        Cohen's kappa as a float.
+
+    Raises:
+        ValueError: if either list is empty or their lengths differ.
+    """
+    if not labels_a:
+        raise ValueError("labels_a must be non-empty")
+    if not labels_b:
+        raise ValueError("labels_b must be non-empty")
+    if len(labels_a) != len(labels_b):
+        raise ValueError(
+            f"labels_a and labels_b must have equal lengths "
+            f"({len(labels_a)} != {len(labels_b)})"
+        )
+    n = len(labels_a)
+    n_match = sum(1 for a, b in zip(labels_a, labels_b) if a == b)
+    p_o = n_match / n
+    marginal_a: dict[str, int] = {}
+    marginal_b: dict[str, int] = {}
+    for a, b in zip(labels_a, labels_b):
+        marginal_a[a] = marginal_a.get(a, 0) + 1
+        marginal_b[b] = marginal_b.get(b, 0) + 1
+    p_e = sum(
+        marginal_a[c] * marginal_b.get(c, 0) for c in marginal_a
+    ) / (n * n)
+    if p_o == 1.0 and p_e == 1.0:
+        return 1.0
+    return (p_o - p_e) / (1.0 - p_e)
+
+
+def exact_binomial_ci(
+    k: int, n: int, confidence: float = 0.95
+) -> tuple[float, float]:
+    """Clopper-Pearson exact two-sided CI for a binomial proportion.
+
+    For ``X ~ Bin(n, p)`` with observed count ``k`` and
+    ``alpha = 1 - confidence``, the two-sided exact interval ``(L, U)``
+    solves, in the interior case ``0 < k < n``:
+
+    - ``P(X >= k | n, L) = alpha/2``  (the binomial survival function),
+    - ``P(X <= k | n, U) = alpha/2``  (the binomial CDF).
+
+    Bisection over ``[0, 1]`` is safe because, for ``0 < k < n``, the
+    survival ``p -> P(X >= k)`` is continuous and strictly increasing
+    (``0 -> 0`` at ``p = 0``, ``1 -> 1`` at ``p = 1``) and the CDF
+    ``p -> P(X <= k)`` is continuous and strictly decreasing (``1 -> 0``
+    at ``p = 0``, ``0 -> 1`` at ``p = 1``); each equation therefore has a
+    unique root in ``[0, 1]`` and bisection brackets it monotonically.
+    The two-tail mass is accumulated in log-space via ``math.lgamma``
+    (log binomial PMF) to stay numerically stable for the large ``n`` used
+    in screening.
+
+    The boundary cases are closed forms (the defining tail is identically
+    1 there, so the opposite endpoint is fixed by convention and the
+    surviving equation has the power-law solution):
+
+    - ``k == 0``: ``L = 0.0``, ``U = 1 - (alpha/2) ** (1/n)``;
+    - ``k == n``: ``L = (alpha/2) ** (1/n)``, ``U = 1.0``.
+
+    Args:
+        k: Observed count of the outcome (``0 <= k <= n``).
+        n: Number of independent trials.
+        confidence: Confidence level in the open interval ``(0, 1)``
+            (default ``0.95``).
+
+    Returns:
+        The ``(L, U)`` endpoints as floats, with ``0 <= L <= U <= 1``.
+
+    Raises:
+        ValueError: if ``k`` or ``n`` is a bool, not an ``int``, or
+            negative; if ``k > n``; if ``n == 0``; or if ``confidence`` is
+            not in the open interval ``(0, 1)``.
+    """
+    k = _non_negative_int(k, "k")
+    n = _non_negative_int(n, "n")
+    if k > n:
+        raise ValueError(f"k must be <= n ({n}), got {k}")
+    if n == 0:
+        raise ValueError("n must be a positive int, got 0")
+    if not 0.0 < confidence < 1.0:
+        raise ValueError(f"confidence must be in (0, 1), got {confidence!r}")
+    alpha_half = (1.0 - confidence) / 2.0
+    if k == 0:
+        return (0.0, 1.0 - alpha_half ** (1.0 / n))
+    if k == n:
+        return (alpha_half ** (1.0 / n), 1.0)
+
+    def log_pmf(count: int, prob: float) -> float:
+        # Log Bin(n, prob) PMF at ``count``; the p -> 0/1 limits are
+        # handled directly (log(0) = -inf makes the vanishing term exact).
+        if prob == 0.0:
+            return 0.0 if count == 0 else float("-inf")
+        if prob == 1.0:
+            return 0.0 if count == n else float("-inf")
+        return (
+            math.lgamma(n + 1)
+            - math.lgamma(count + 1)
+            - math.lgamma(n - count + 1)
+            + count * math.log(prob)
+            + (n - count) * math.log(1.0 - prob)
+        )
+
+    def logsumexp(values: list[float]) -> float:
+        peak = max(values)
+        if peak == float("-inf"):
+            return float("-inf")
+        return peak + math.log(sum(math.exp(v - peak) for v in values))
+
+    def cdf(count: int, prob: float) -> float:
+        # P(X <= count), strictly decreasing in prob for 0 < count < n.
+        return math.exp(logsumexp([log_pmf(i, prob) for i in range(count + 1)]))
+
+    def survival(count: int, prob: float) -> float:
+        # P(X >= count), strictly increasing in prob for 0 < count < n.
+        return math.exp(
+            logsumexp([log_pmf(i, prob) for i in range(count, n + 1)])
+        )
+
+    def bisect(increasing: bool, target: float) -> float:
+        lo, hi = 0.0, 1.0
+        for _ in range(200):
+            if hi - lo <= 1e-15:
+                break
+            mid = (lo + hi) / 2.0
+            value = survival(k, mid) if increasing else cdf(k, mid)
+            if (value < target) == increasing:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2.0
+
+    lower = bisect(increasing=True, target=alpha_half)
+    upper = bisect(increasing=False, target=alpha_half)
+    return (lower, upper)
+
+
+def screening_errors(decisions: list[str], labels: list[str]) -> dict:
+    """One actor's binary kept-vs-out confusion against a reference standard.
+
+    ``decisions[i]`` is the actor's label and ``labels[i]`` the reference
+    standard's label for unit ``i`` (aligned by position). Each 3-class
+    label is collapsed to binary: *kept* = ``in-scope`` or ``hybrid``;
+    *out* = ``out-of-scope``. Against the reference kept/out split, the
+    confusion cells are:
+
+    - ``tp`` = actor kept & ref kept,
+    - ``fp`` = actor kept & ref out (FALSE INCLUSION),
+    - ``fn`` = actor out & ref kept (FALSE EXCLUSION),
+    - ``tn`` = actor out & ref out.
+
+    The rates follow the repo's zero-denominator convention
+    (denominator ``0 -> 0.0``), mirroring ``src/eval_store.py``
+    (``precision = tp / (tp + fp) if (tp + fp) else 0.0``,
+    ``recall = tp / (tp + fn) if (tp + fn) else 0.0``; eval_store.py:423-424
+    and :469-470).
+
+    Args:
+        decisions: The actor's 3-class labels (non-empty).
+        labels: The reference 3-class labels (non-empty, same length as
+            ``decisions``).
+
+    Returns:
+        ``{'n', 'tp', 'fp', 'fn', 'tn', 'n_false_inclusion' (= fp),
+        'n_false_exclusion' (= fn), 'error_rate' = (fp+fn)/n, 'recall',
+        'precision', 'specificity', 'npv', 'error_rate_ci'}`` where
+        ``error_rate_ci`` is the Clopper-Pearson exact 95% CI (via
+        :func:`exact_binomial_ci`) for the error-rate proportion
+        ``(fp+fn)/n``.
+
+    Raises:
+        ValueError: if either list is empty, their lengths differ, or a
+            value is not one of the three class labels
+            (``in-scope`` / ``out-of-scope`` / ``hybrid``).
+    """
+    if not decisions:
+        raise ValueError("decisions must be non-empty")
+    if not labels:
+        raise ValueError("labels must be non-empty")
+    if len(decisions) != len(labels):
+        raise ValueError(
+            f"decisions and labels must have equal lengths "
+            f"({len(decisions)} != {len(labels)})"
+        )
+    for value in decisions:
+        if value not in ALLOWED_VOTES:
+            raise ValueError(
+                f"invalid decision {value!r}; expected one of "
+                f"{', '.join(ALLOWED_VOTES)}"
+            )
+    for value in labels:
+        if value not in ALLOWED_VOTES:
+            raise ValueError(
+                f"invalid label {value!r}; expected one of "
+                f"{', '.join(ALLOWED_VOTES)}"
+            )
+    tp = fp = fn = tn = 0
+    for decision, label in zip(decisions, labels):
+        actor_kept = decision in ("in-scope", "hybrid")
+        ref_kept = label in ("in-scope", "hybrid")
+        if actor_kept and ref_kept:
+            tp += 1
+        elif actor_kept:  # actor kept & ref out
+            fp += 1
+        elif ref_kept:  # actor out & ref kept
+            fn += 1
+        else:  # actor out & ref out
+            tn += 1
+    n = len(decisions)
+    n_error = fp + fn
+    return {
+        "n": n,
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "tn": tn,
+        "n_false_inclusion": fp,
+        "n_false_exclusion": fn,
+        "error_rate": n_error / n,
+        "recall": tp / (tp + fn) if (tp + fn) else 0.0,
+        "precision": tp / (tp + fp) if (tp + fp) else 0.0,
+        "specificity": tn / (tn + fp) if (tn + fp) else 0.0,
+        "npv": tn / (tn + fn) if (tn + fn) else 0.0,
+        "error_rate_ci": exact_binomial_ci(n_error, n),
+    }

@@ -24,6 +24,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import re
 import sqlite3
 from pathlib import Path
 from typing import Any, Optional
@@ -613,3 +614,241 @@ def ingest_eval_records(conn: sqlite3.Connection, records: list[dict[str, Any]])
         n_evals += 1
     conn.commit()
     return {"runs": n_runs, "evals": n_evals}
+
+
+# ---------------------------------------------------------------------------
+# RQ0 human-review sample ingest (two-stage: independent labels + resolution)
+# ---------------------------------------------------------------------------
+
+_ROW_INDEX_RE = re.compile(r"^S\d{3,}$")
+
+
+def load_manifest_entries(manifest_path: str | Path) -> list[dict[str, Any]]:
+    """Read the committed RQ0 manifest and return its validated ``entries``.
+
+    The manifest is a JSON object with a top-level ``entries`` list. Each
+    entry is a dict with an ``index`` (a blinded row id matching ``S\\d{3,}``,
+    e.g. ``S001``) and a ``paper_id`` (int). Structural problems (a missing
+    ``entries`` list, a non-dict entry, a malformed index, a non-int
+    ``paper_id``, or a duplicate index) raise ``ValueError`` so a stale or
+    wrong manifest hard-fails instead of silently mislabelling papers.
+    """
+    path = Path(manifest_path)
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ValueError(f"manifest not readable: {path}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"manifest is not valid JSON: {path}: {exc}") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("entries"), list):
+        raise ValueError("manifest must be a JSON object with a top-level 'entries' list")
+    entries = payload["entries"]
+    for i, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            raise ValueError(f"manifest entries[{i}] is not an object")
+        index = entry.get("index")
+        paper_id = entry.get("paper_id")
+        if not isinstance(index, str) or not _ROW_INDEX_RE.fullmatch(index):
+            raise ValueError(
+                f"manifest entries[{i}].index {index!r} is not a valid row index "
+                "(expected 'S' followed by 3+ digits, e.g. 'S001')"
+            )
+        if not isinstance(paper_id, int) or isinstance(paper_id, bool):
+            raise ValueError(
+                f"manifest entries[{i}].paper_id {paper_id!r} is not an integer"
+            )
+    seen: set[str] = set()
+    for entry in entries:
+        if entry["index"] in seen:
+            raise ValueError(f"manifest has duplicate index {entry['index']!r}")
+        seen.add(entry["index"])
+    return entries
+
+
+def load_review_sample_manifest(manifest_path: str | Path) -> dict[str, int]:
+    """Load the RQ0 manifest and return ``{row_index: paper_id}``.
+
+    See :func:`load_manifest_entries` for the validation contract.
+    """
+    entries = load_manifest_entries(manifest_path)
+    return {entry["index"]: entry["paper_id"] for entry in entries}
+
+
+def validate_manifest_against_db(
+    conn: sqlite3.Connection,
+    manifest_entries: list[dict[str, Any]],
+    prompt_id: str = "p1",
+) -> None:
+    """Cross-check every manifest entry against ``review_sample``.
+
+    For every manifest ``paper_id`` there must be a ``review_sample`` row at
+    ``prompt_id`` whose ``stratum`` and ``k`` both match the manifest entry;
+    any mismatch (or a missing row) raises ``ValueError`` naming the paper.
+    This hard-fails a stale/wrong manifest instead of silently mislabelling.
+    """
+    problems: list[str] = []
+    for entry in manifest_entries:
+        paper_id = entry["paper_id"]
+        row = conn.execute(
+            "SELECT stratum, k FROM review_sample WHERE paper_id = ? AND prompt_id = ?",
+            (paper_id, prompt_id),
+        ).fetchone()
+        if row is None:
+            problems.append(
+                f"paper {paper_id}: no review_sample row at prompt_id={prompt_id!r}"
+            )
+            continue
+        db_stratum, db_k = row[0], row[1]
+        man_stratum, man_k = entry.get("stratum"), entry.get("k")
+        if db_stratum != man_stratum or db_k != man_k:
+            problems.append(
+                f"paper {paper_id}: manifest (stratum={man_stratum!r}, k={man_k!r}) "
+                f"does not match review_sample (stratum={db_stratum!r}, k={db_k!r})"
+            )
+    if problems:
+        raise ValueError("manifest does not match review_sample: " + "; ".join(problems))
+
+
+def ingest_review_labels(
+    conn: sqlite3.Connection,
+    rows: list[tuple[str, str, Optional[str]]],
+    annotator_id: str,
+    manifest: dict[str, int],
+) -> int:
+    """Upsert one rater's independent labels into ``review_sample_labels``.
+
+    ``rows`` are ``(row_index, label, rationale)``; each ``row_index`` is
+    mapped to a ``paper_id`` through ``manifest``. All rows are validated
+    BEFORE anything is written and every problem is collected into a single
+    ``ValueError``: the label must be one of ``LABELS``, every ``row_index``
+    must be in the manifest, ``row_index`` must not repeat within the call,
+    and ``annotator_id`` must be non-empty. Writes happen in one transaction
+    (an idempotent re-ingest of a corrected CSV). Returns the number of rows
+    upserted.
+    """
+    errors: list[str] = []
+    if not isinstance(annotator_id, str) or not annotator_id.strip():
+        errors.append("annotator_id must be a non-empty string")
+    seen: set[str] = set()
+    for i, (row_index, label, _rationale) in enumerate(rows):
+        where = f"row {i + 1} (index {row_index!r})"
+        if label not in LABELS:
+            errors.append(f"{where}: label {label!r} is not one of {LABELS}")
+        if row_index not in manifest:
+            errors.append(f"{where}: row_index {row_index!r} is not in the manifest")
+        if row_index in seen:
+            errors.append(f"{where}: duplicate row_index {row_index!r} in this call")
+        seen.add(row_index)
+    if errors:
+        raise ValueError("review-labels validation failed: " + "; ".join(errors))
+
+    for row_index, label, rationale in rows:
+        conn.execute(
+            """
+            INSERT INTO review_sample_labels (paper_id, annotator_id, label, rationale)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT (paper_id, annotator_id) DO UPDATE SET
+                label = excluded.label,
+                rationale = excluded.rationale
+            """,
+            (manifest[row_index], annotator_id, label, rationale),
+        )
+    conn.commit()
+    return len(rows)
+
+
+def resolve_review_sample(
+    conn: sqlite3.Connection,
+    resolutions: Optional[dict[int, tuple[str, str]]] = None,
+) -> dict[str, Any]:
+    """Recompute ``review_sample_consensus`` for every ``review_sample`` row.
+
+    The two-rater design: each paper's two independent labels in
+    ``review_sample_labels`` are reconciled as
+
+    - 0 or 1 labels  -> not written (reported in ``n_pending_labels``);
+    - 2 equal labels -> method ``agreed`` (the label, ``n_agree=2``);
+    - 2 differing labels with a resolution -> method ``consensus-resolved``
+      (the resolved label, ``n_agree=1``, the resolution note);
+    - 2 differing labels without a resolution -> method ``disagree`` (label
+      ``disagree``, ``n_agree=1``).
+
+    ``resolutions`` maps ``paper_id -> (resolved_label, note)`` and is
+    validated before anything is written: a resolution may only name a paper
+    whose two labels actually differ, and its label must be one of ``LABELS``
+    (never ``disagree``). Existing consensus rows are deleted and re-inserted
+    in one transaction (idempotent). Returns
+    ``{'n_agreed', 'n_resolved', 'n_disagree', 'n_pending_labels'}`` where
+    ``n_pending_labels`` is the ascending list of paper ids with 0-1 labels.
+    """
+    resolutions = resolutions or {}
+    labels_by_paper: dict[int, list[str]] = {}
+    for row in conn.execute(
+        "SELECT paper_id, label FROM review_sample_labels "
+        "ORDER BY paper_id, annotator_id"
+    ):
+        labels_by_paper.setdefault(row[0], []).append(row[1])
+    for paper_id, labels in labels_by_paper.items():
+        if len(labels) > 2:
+            raise ValueError(
+                f"paper {paper_id}: {len(labels)} labels found; "
+                "resolve_review_sample expects the 2-rater design (at most 2)"
+            )
+
+    errors: list[str] = []
+    for paper_id, (resolved_label, _note) in resolutions.items():
+        if resolved_label not in LABELS:
+            errors.append(
+                f"paper {paper_id}: resolution label {resolved_label!r} "
+                f"is not one of {LABELS}"
+            )
+            continue
+        labels = labels_by_paper.get(paper_id, [])
+        if len(labels) != 2 or labels[0] == labels[1]:
+            errors.append(
+                f"paper {paper_id}: resolution provided but its two labels do not "
+                f"differ (labels: {labels})"
+            )
+    if errors:
+        raise ValueError("review-resolution validation failed: " + "; ".join(errors))
+
+    n_agreed = n_resolved = n_disagree = 0
+    pending: list[int] = []
+    sample_ids = [
+        row[0]
+        for row in conn.execute(
+            "SELECT paper_id FROM review_sample ORDER BY paper_id"
+        )
+    ]
+    conn.execute("DELETE FROM review_sample_consensus")
+    for paper_id in sample_ids:
+        labels = labels_by_paper.get(paper_id, [])
+        if len(labels) < 2:
+            pending.append(paper_id)
+            continue
+        label_a, label_b = labels
+        if label_a == label_b:
+            consensus_label, method, n_agree, notes = label_a, "agreed", 2, None
+            n_agreed += 1
+        elif paper_id in resolutions:
+            consensus_label, notes = resolutions[paper_id]
+            method, n_agree = "consensus-resolved", 1
+            n_resolved += 1
+        else:
+            consensus_label, method, n_agree, notes = "disagree", "disagree", 1, None
+            n_disagree += 1
+        conn.execute(
+            """
+            INSERT INTO review_sample_consensus
+                (paper_id, consensus_label, n_annotators, n_agree, method, notes)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (paper_id, consensus_label, 2, n_agree, method, notes),
+        )
+    conn.commit()
+    return {
+        "n_agreed": n_agreed,
+        "n_resolved": n_resolved,
+        "n_disagree": n_disagree,
+        "n_pending_labels": sorted(pending),
+    }

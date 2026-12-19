@@ -10,11 +10,13 @@ Subcommands:
   screen        Run LLM screening and write eval JSONL (requires API access).
   judge         Run LLM-as-judge evaluation on an eval run.
   consensus     Compute the Decision-15 LLM-consensus labels + inter-rater agreement.
+  review-ingest Ingest RQ0 human-review labels (2 raters) and resolve disagreements.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import sys
@@ -208,6 +210,37 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="Persist votes + resolved rows (idempotent upsert); without this flag nothing is written")
     cons_p.add_argument("--db", default="results.db", help="SQLite database path")
 
+    rev_p = sub.add_parser(
+        "review-ingest",
+        help="RQ0 human-review ingest (2 raters: independent labels, then resolution)",
+    )
+    rev_sub = rev_p.add_subparsers(dest="review_command", required=True)
+
+    rev_labels_p = rev_sub.add_parser(
+        "labels", help="Ingest one rater's independent labels from a CSV"
+    )
+    rev_labels_p.add_argument("csv", type=Path, help="Label CSV (row_index,label[,rationale])")
+    rev_labels_p.add_argument("--annotator-id", required=True, help="Rater id (non-empty)")
+    rev_labels_p.add_argument(
+        "--manifest", type=Path, default=Path("data/analysis/review_sample.json"),
+        help="Committed manifest mapping row_index -> paper_id",
+    )
+    rev_labels_p.add_argument("--db", default="results.db", help="SQLite database path")
+
+    rev_resolve_p = rev_sub.add_parser(
+        "resolve", help="Recompute review_sample_consensus from the independent labels",
+    )
+    rev_resolve_p.add_argument(
+        "--file", type=Path, default=None,
+        help="Optional resolution CSV (row_index,resolved_label,resolution_note); "
+             "absent means no resolutions",
+    )
+    rev_resolve_p.add_argument(
+        "--manifest", type=Path, default=Path("data/analysis/review_sample.json"),
+        help="Committed manifest mapping row_index -> paper_id",
+    )
+    rev_resolve_p.add_argument("--db", default="results.db", help="SQLite database path")
+
     return parser
 
 
@@ -283,6 +316,152 @@ def _consensus_command(args: argparse.Namespace) -> int:
                       f"vote row(s) + {len(resolved)} consensus row(s) for prompt {args.prompt_id}.")
     except ValueError as exc:
         print(f"consensus: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _review_ingest_labels_command(args: argparse.Namespace) -> int:
+    """RQ0 stage 1: ingest one rater's independent labels.
+
+    The CSV uses the blinded row indices from the review instrument; the
+    committed manifest maps them to paper_ids and is cross-checked against
+    ``review_sample`` before any row is written. Order: parse -> validate ->
+    ingest -> print. Errors are a one-line stderr message with exit code 2,
+    never a traceback.
+    """
+    try:
+        with args.csv.open(encoding="utf-8", newline="") as fh:
+            reader = csv.reader(fh)
+            try:
+                header = next(reader)
+            except StopIteration:
+                raise ValueError(f"label CSV {args.csv} is empty (no header)") from None
+            header = [h.strip() for h in header]
+            if header[:2] != ["row_index", "label"] or len(header) > 3:
+                raise ValueError(
+                    "label CSV header must be 'row_index,label' with an optional "
+                    f"third column 'rationale' (got: {','.join(header)!r})"
+                )
+            has_rationale = len(header) == 3
+            raw_rows: list[tuple[str, str, str | None]] = []
+            for line_no, cells in enumerate(reader, start=2):
+                if not cells or (len(cells) == 1 and not cells[0].strip()):
+                    continue
+                max_cols = 3 if has_rationale else 2
+                if len(cells) < 2 or len(cells) > max_cols:
+                    raise ValueError(
+                        f"label CSV line {line_no}: expected 2 columns"
+                        + (" or 3" if has_rationale else "")
+                        + f", got {len(cells)}"
+                    )
+                if len(cells) >= 3:
+                    rationale: str | None = cells[2].strip() or None
+                else:
+                    rationale = None
+                raw_rows.append((cells[0].strip(), cells[1].strip(), rationale))
+        if not raw_rows:
+            raise ValueError(f"label CSV {args.csv} is empty (header only)")
+        manifest_entries = eval_store.load_manifest_entries(args.manifest)
+        manifest = {entry["index"]: entry["paper_id"] for entry in manifest_entries}
+        with get_connection(args.db) as conn:
+            eval_store.validate_manifest_against_db(conn, manifest_entries)
+            n = eval_store.ingest_review_labels(
+                conn, raw_rows, args.annotator_id, manifest
+            )
+            per_label = {label: 0 for label in eval_store.LABELS}
+            for _row_index, label, _rationale in raw_rows:
+                per_label[label] += 1
+        print(
+            f"review-ingest: annotator {args.annotator_id} "
+            f"({n} row(s) ingested, sample size {len(manifest)})"
+        )
+        for label in eval_store.LABELS:
+            print(f"  {label}: {per_label[label]}")
+    except ValueError as exc:
+        print(f"review-ingest: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _review_ingest_resolve_command(args: argparse.Namespace) -> int:
+    """RQ0 stage 2: resolve disagreements and recompute the consensus.
+
+    ``--file`` is the optional resolution CSV
+    (row_index,resolved_label,resolution_note); row indices are mapped to
+    paper_ids via the committed manifest, which is also cross-checked against
+    ``review_sample``. Recomputes ``review_sample_consensus`` for every
+    ``review_sample`` row. Errors are a one-line stderr message with exit
+    code 2, never a traceback.
+    """
+    try:
+        manifest_entries = eval_store.load_manifest_entries(args.manifest)
+        manifest = {entry["index"]: entry["paper_id"] for entry in manifest_entries}
+        resolutions: dict[int, tuple[str, str]] = {}
+        if args.file is not None:
+            seen_indices: set[str] = set()
+            with args.file.open(encoding="utf-8", newline="") as fh:
+                reader = csv.reader(fh)
+                try:
+                    header = next(reader)
+                except StopIteration:
+                    raise ValueError(
+                        f"resolution CSV {args.file} is empty (no header)"
+                    ) from None
+                if [h.strip() for h in header] != [
+                    "row_index", "resolved_label", "resolution_note",
+                ]:
+                    raise ValueError(
+                        "resolution CSV header must be "
+                        "'row_index,resolved_label,resolution_note' "
+                        f"(got: {','.join(h.strip() for h in header)!r})"
+                    )
+                for line_no, cells in enumerate(reader, start=2):
+                    if not cells or (len(cells) == 1 and not cells[0].strip()):
+                        continue
+                    if len(cells) != 3:
+                        raise ValueError(
+                            f"resolution CSV line {line_no}: expected 3 columns, "
+                            f"got {len(cells)}"
+                        )
+                    row_index = cells[0].strip()
+                    resolved_label = cells[1].strip()
+                    if row_index in seen_indices:
+                        raise ValueError(
+                            f"resolution CSV line {line_no}: duplicate row_index "
+                            f"{row_index!r}"
+                        )
+                    seen_indices.add(row_index)
+                    if row_index not in manifest:
+                        raise ValueError(
+                            f"resolution CSV line {line_no}: row_index {row_index!r} "
+                            "is not in the manifest"
+                        )
+                    if resolved_label not in eval_store.LABELS:
+                        raise ValueError(
+                            f"resolution CSV line {line_no}: resolved_label "
+                            f"{resolved_label!r} is not one of {eval_store.LABELS}"
+                        )
+                    resolutions[manifest[row_index]] = (resolved_label, cells[2].strip())
+        with get_connection(args.db) as conn:
+            eval_store.validate_manifest_against_db(conn, manifest_entries)
+            status = eval_store.resolve_review_sample(conn, resolutions)
+            disagree_ids = [
+                row[0]
+                for row in conn.execute(
+                    "SELECT paper_id FROM review_sample_consensus "
+                    "WHERE consensus_label = 'disagree' ORDER BY paper_id"
+                )
+            ]
+        print(
+            f"review-ingest: resolved {len(manifest)} sample row(s): "
+            f"agreed {status['n_agreed']}, consensus-resolved "
+            f"{status['n_resolved']}, disagree {status['n_disagree']}, "
+            f"pending (0-1 labels) {len(status['n_pending_labels'])}"
+        )
+        if disagree_ids:
+            print(f"  disagree paper ids: {', '.join(str(pid) for pid in disagree_ids)}")
+    except ValueError as exc:
+        print(f"review-ingest: {exc}", file=sys.stderr)
         return 2
     return 0
 
@@ -397,6 +576,11 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "consensus":
         return _consensus_command(args)
+
+    elif args.command == "review-ingest":
+        if args.review_command == "labels":
+            return _review_ingest_labels_command(args)
+        return _review_ingest_resolve_command(args)
 
     return 0
 

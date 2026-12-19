@@ -218,3 +218,60 @@ Three flags extend the LLM call for reasoning models (e.g. `gpt-oss`):
   keeps the per-prompt default (P1/P2/P4 `json_object`, P3/P5 unconstrained);
   use `json_object` or `none` to force a mode for servers that reject
   `response_format`.
+
+## RQ0 human review ingest
+
+The RQ0 reference-standard sample (the stratified 287-paper draw; see
+[`docs/review_sample_protocol.md`](review_sample_protocol.md)) is ingested in
+**two stages** against the `review_sample` / `review_sample_labels` /
+`review_sample_consensus` tables (schema v10/v11):
+
+1. **Stage 1 — independent labels.** Each of the two expert reviewers fills in
+   a per-rater CSV using the **blinded row indices** from the review instrument
+   (`S001`..`S287`) — never paper ids:
+
+   ```bash
+   puf eval review-ingest labels data/review/rater_a.csv --annotator-id rater-a
+   puf eval review-ingest labels data/review/rater_b.csv --annotator-id rater-b
+   ```
+
+   CSV header `row_index,label` with an optional third column `rationale`
+   (absent -> `NULL`). Labels are one of `in-scope` / `out-of-scope` /
+   `hybrid`. Re-running a rater's command (e.g. after correcting the CSV) is an
+   idempotent upsert on `(paper_id, annotator_id)`.
+2. **Stage 2 — resolution of disagreements.** After both raters have ingested,
+   disagreements (the two independent labels differ) are resolved by consensus
+   discussion between the two; the outcome is recorded in a resolution CSV:
+
+   ```bash
+   puf eval review-ingest resolve \
+     --file data/review/resolution.csv \
+     --manifest data/analysis/review_sample.json
+   ```
+
+   CSV header `row_index,resolved_label,resolution_note` (an empty note is
+   allowed); without `--file` no resolutions are applied.
+
+**`row_index` -> paper_id contract.** The CSVs only ever carry blinded row
+indices. The committed manifest
+`data/analysis/review_sample.json` (`{index, paper_id, stratum, k, votes,
+ensemble_label}` per row) maps them to `paper_id`s, and **every ingest
+cross-checks the manifest against the DB**: each manifest `paper_id` must have a
+`review_sample` row at `prompt_id='p1'` with the same `stratum` and `k`. A
+stale or wrong manifest hard-fails (a one-line `ValueError` naming the paper)
+instead of silently mislabelling.
+
+**`disagree` handling.** A paper whose two independent labels differ and has no
+resolution is stored with `consensus_label='disagree'`; such papers are
+**excluded from the RQ0 error analysis but reported** (count + id list, as
+printed by `resolve`).
+
+**Cohen's kappa for RQ0** (3-class and binary collapse) is computed on the
+**independent pre-resolution labels** — the resolved labels must not inflate the
+agreement estimate. That is a protocol rule; the kappa itself is produced by the
+RQ0 statistics, not by this ingest step.
+
+**RQ0 results** then appear in
+`python scripts/consensus_analysis.py --db results.db` (section
+`rq0_human_vs_llm`) — a separate (later) step that reads the ingested
+`review_sample_consensus` + `llm_consensus` rows.

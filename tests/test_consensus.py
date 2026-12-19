@@ -53,6 +53,8 @@ from src.consensus import (
     MIN_KEPT,
     apply_k_rule,
     collect_votes,
+    cohens_kappa,
+    exact_binomial_ci,
     fisher_exact,
     find_rater_run,
     fleiss_kappa,
@@ -62,6 +64,7 @@ from src.consensus import (
     mcnemar,
     pairwise_confusion,
     resolve_corpus,
+    screening_errors,
     shannon_entropy,
     store_consensus,
 )
@@ -968,3 +971,182 @@ class TestStatisticsFunctions:
             shannon_entropy({})
         with pytest.raises(ValueError, match="positive total"):
             shannon_entropy({"a": 0, "b": 0})
+
+
+# ---------------------------------------------------------------------------
+# Clopper-Pearson exact binomial CI + Cohen's kappa + screening errors
+# ---------------------------------------------------------------------------
+
+def test_exact_binomial_ci_published_reference():
+    # binom.test(10, 100) 95% CI. The task brief cites (0.052276,
+    # 0.162306) as the R reference, but that pair is NOT the
+    # Clopper-Pearson interval: at p = 0.052276 the lower-bound equation
+    # P(X >= 10 | n=100, p) = 0.036558 (not 0.025), and at p = 0.162306
+    # the upper-bound equation P(X <= 10 | n=100, p) = 0.053860 (not
+    # 0.025). The defining tail equations are instead satisfied (to <
+    # 1e-12) by the values below, which two independent algorithms
+    # (log-space binomial-tail bisection and the regularized incomplete
+    # beta continued fraction) agree on to ~5e-16:
+    #   L: P(X >= 10 | n=100, p=L) = 0.025  ->  L = 0.0490046892214866
+    #   U: P(X <= 10 | n=100, p=U) = 0.025  ->  U = 0.1762225977400216
+    lower, upper = exact_binomial_ci(10, 100)
+    assert lower == pytest.approx(0.0490046892214866, abs=1e-9)
+    assert upper == pytest.approx(0.1762225977400216, abs=1e-9)
+    # The endpoints satisfy the defining two-tail equations exactly.
+    from math import comb
+    pmf = lambda p: comb(100, 10) * p ** 10 * (1 - p) ** 90
+    survival = sum(comb(100, i) * lower ** i * (1 - lower) ** (100 - i)
+                   for i in range(10, 101))
+    cdf = sum(comb(100, i) * upper ** i * (1 - upper) ** (100 - i)
+              for i in range(0, 11))
+    assert survival == pytest.approx(0.025, abs=1e-12)
+    assert cdf == pytest.approx(0.025, abs=1e-12)
+
+
+def test_exact_binomial_ci_closed_forms():
+    # k = 0: L = 0.0, U = 1 - (alpha/2) ** (1/n); alpha/2 = 0.025, n = 10.
+    lower, upper = exact_binomial_ci(0, 10)
+    assert lower == 0.0
+    assert upper == pytest.approx(1.0 - 0.025 ** 0.1, abs=1e-12)
+    # k = n: L = (alpha/2) ** (1/n), U = 1.0.
+    lower, upper = exact_binomial_ci(10, 10)
+    assert lower == pytest.approx(0.025 ** 0.1, abs=1e-12)
+    assert upper == 1.0
+
+
+def test_exact_binomial_ci_complement_symmetry():
+    # ci(k, n) = (L, U)  <=>  ci(n - k, n) = (L', U') with
+    #   L = 1 - U'   and   U = 1 - L'
+    # (reflecting p -> 1 - p and counting successes -> failures).
+    for k in range(0, 31):
+        l1, u1 = exact_binomial_ci(k, 30)
+        l2, u2 = exact_binomial_ci(30 - k, 30)
+        assert l1 == pytest.approx(1.0 - u2, abs=1e-9)
+        assert u1 == pytest.approx(1.0 - l2, abs=1e-9)
+
+
+def test_exact_binomial_ci_monotone_in_k():
+    # For fixed n, L(k) and U(k) are each non-decreasing in k.
+    n = 50
+    lowers, uppers = [], []
+    for k in range(0, n + 1):
+        lower, upper = exact_binomial_ci(k, n)
+        lowers.append(lower)
+        uppers.append(upper)
+    for a, b in zip(lowers, lowers[1:]):
+        assert b >= a - 1e-12
+    for a, b in zip(uppers, uppers[1:]):
+        assert b >= a - 1e-12
+
+
+def test_exact_binomial_ci_validation():
+    with pytest.raises(ValueError, match="k must be a non-negative int"):
+        exact_binomial_ci(-1, 10)
+    with pytest.raises(ValueError, match="k must be <= n"):
+        exact_binomial_ci(11, 10)
+    with pytest.raises(ValueError, match="confidence must be in"):
+        exact_binomial_ci(5, 10, confidence=0.0)
+    with pytest.raises(ValueError, match="confidence must be in"):
+        exact_binomial_ci(5, 10, confidence=1.0)
+    with pytest.raises(ValueError, match="confidence must be in"):
+        exact_binomial_ci(5, 10, confidence=1.5)
+    with pytest.raises(ValueError, match="k must be a non-negative int"):
+        exact_binomial_ci(True, 10)  # bool rejected
+    with pytest.raises(ValueError, match="n must be a non-negative int"):
+        exact_binomial_ci(5, True)  # bool rejected
+
+
+def test_cohens_kappa_hand_computed():
+    # 2-class, 20 units.
+    # A = ['1']*15 + ['2']*5  (positions 1-15 are '1', 16-20 are '2')
+    # B = ['1']*13 + ['2']*7  (positions 1-13 are '1', 14-20 are '2')
+    # Agreement: positions 1-13 (both '1') = 13, positions 16-20 (both '2')
+    # = 5, positions 14-15 (A='1', B='2') mismatch -> 13 + 5 = 18.
+    # p_o = 18/20 = 9/10.
+    # p_e = (15*13 + 5*7) / 20^2 = (195 + 35)/400 = 230/400 = 23/40.
+    # kappa = (9/10 - 23/40) / (1 - 23/40) = (36/40 - 23/40)/(17/40)
+    #       = (13/40)/(17/40) = 13/17.
+    a = ["1"] * 15 + ["2"] * 5
+    b = ["1"] * 13 + ["2"] * 7
+    assert a.count("1") == 15 and b.count("1") == 13
+    assert sum(x == y for x, y in zip(a, b)) == 18  # 13 leading 1s + 5 trailing 2s
+    assert cohens_kappa(a, b) == pytest.approx(float(F(13, 17)), abs=1e-12)
+
+    # 3-class, 15 units. A = [1,1,1,1, 2,2,2,2, 3,3,3,3, 1,2,3]
+    # B = [1,1,1,2, 1,2,2,2, 3,3,3,3, 2,3,1]
+    # Agreement: 10 of 15 agree (positions 1-3, 6-12) -> p_o = 10/15 = 2/3.
+    # marginals A: {1:5, 2:5, 3:5}; B: {1:5, 2:5, 3:5}.
+    # p_e = (5*5 + 5*5 + 5*5) / 15^2 = 75/225 = 1/3.
+    # kappa = (2/3 - 1/3) / (1 - 1/3) = (1/3)/(2/3) = 1/2.
+    a3 = ["1", "1", "1", "1", "2", "2", "2", "2", "3", "3", "3", "3", "1", "2", "3"]
+    b3 = ["1", "1", "1", "2", "1", "2", "2", "2", "3", "3", "3", "3", "2", "3", "1"]
+    assert sum(x == y for x, y in zip(a3, b3)) == 10
+    assert cohens_kappa(a3, b3) == pytest.approx(float(F(1, 2)), abs=1e-12)
+
+    # Perfect agreement everywhere -> p_o = p_e = 1.0 (the 0/0 limit) -> 1.0.
+    same = ["in-scope", "hybrid", "out-of-scope"] * 2
+    assert cohens_kappa(same, same) == 1.0
+
+
+def test_cohens_kappa_validation():
+    with pytest.raises(ValueError, match="labels_a must be non-empty"):
+        cohens_kappa([], ["a"])
+    with pytest.raises(ValueError, match="labels_b must be non-empty"):
+        cohens_kappa(["a"], [])
+    with pytest.raises(ValueError, match="equal lengths"):
+        cohens_kappa(["a", "b"], ["a"])
+
+
+def test_screening_errors_hand_computed():
+    # 10 decisions/labels -> confusion (tp=3, fp=2, fn=1, tn=4).
+    # kept = {in-scope, hybrid}; out = {out-of-scope}.
+    #  tp x3: (IN,IN) (HY,IN) (IN,HY)
+    #  fp x2: (IN,OUT) (HY,OUT)   [actor kept, ref out]
+    #  fn x1: (OUT,IN)             [actor out,  ref kept]
+    #  tn x4: (OUT,OUT) x4
+    decisions = [IN, HY, IN, IN, HY, OUT, OUT, OUT, OUT, OUT]
+    labels    = [IN, IN, HY, OUT, OUT, IN, OUT, OUT, OUT, OUT]
+    result = screening_errors(decisions, labels)
+    assert result["n"] == 10
+    assert result["tp"] == 3
+    assert result["fp"] == 2
+    assert result["fn"] == 1
+    assert result["tn"] == 4
+    assert result["n_false_inclusion"] == 2   # = fp
+    assert result["n_false_exclusion"] == 1   # = fn
+    # error_rate = (fp + fn) / n = 3/10 = 0.3
+    assert result["error_rate"] == pytest.approx(0.3, abs=1e-12)
+    # recall = tp/(tp+fn) = 3/4; precision = tp/(tp+fp) = 3/5
+    # specificity = tn/(tn+fp) = 4/6 = 2/3; npv = tn/(tn+fn) = 4/5
+    assert result["recall"] == pytest.approx(float(F(3, 4)), abs=1e-12)
+    assert result["precision"] == pytest.approx(float(F(3, 5)), abs=1e-12)
+    assert result["specificity"] == pytest.approx(float(F(2, 3)), abs=1e-12)
+    assert result["npv"] == pytest.approx(float(F(4, 5)), abs=1e-12)
+    # error_rate_ci = exact_binomial_ci(fp+fn, n) = exact_binomial_ci(3, 10).
+    ci = result["error_rate_ci"]
+    assert ci == exact_binomial_ci(3, 10)
+    assert ci[0] == pytest.approx(0.0667395111777, abs=1e-9)
+    assert ci[1] == pytest.approx(0.6524528500600, abs=1e-9)
+
+    # Zero-denominator convention (eval_store.py:423-424, 469-470): an
+    # actor that keeps nothing -> tp = fp = 0 -> precision = 0/0 -> 0.0
+    # (no crash).
+    keep_nothing = [OUT] * 10
+    refs = [IN, IN, IN, IN, IN, IN, IN, IN, IN, IN]
+    z = screening_errors(keep_nothing, refs)
+    assert z["tp"] == 0 and z["fp"] == 0 and z["fn"] == 10 and z["tn"] == 0
+    assert z["precision"] == 0.0
+    assert z["recall"] == 0.0
+
+
+def test_screening_errors_validation():
+    with pytest.raises(ValueError, match="decisions must be non-empty"):
+        screening_errors([], [IN])
+    with pytest.raises(ValueError, match="labels must be non-empty"):
+        screening_errors([IN], [])
+    with pytest.raises(ValueError, match="equal lengths"):
+        screening_errors([IN, IN], [IN])
+    with pytest.raises(ValueError, match="invalid decision"):
+        screening_errors(["bogus"], [IN])
+    with pytest.raises(ValueError, match="invalid label"):
+        screening_errors([IN], ["bogus"])
